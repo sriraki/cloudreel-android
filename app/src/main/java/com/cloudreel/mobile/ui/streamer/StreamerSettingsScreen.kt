@@ -236,6 +236,7 @@ private fun AccountPage(user: User?, timeLeftSeconds: Int) {
     InfoLine("Signed in as", user?.username ?: "Not signed in")
     user?.email?.let { InfoLine("Email", it) }
     user?.organization?.let { InfoLine("Organization", it) }
+    user?.tenants?.takeIf { it.isNotEmpty() }?.let { tenants -> InfoLine("Workspaces", tenants.joinToString { it.name }) }
     SettingsSection("Plan")
     InfoLine("Streaming time", formatTimeLeft(timeLeftSeconds))
     SettingsSection("This device")

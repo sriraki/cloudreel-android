@@ -47,6 +47,12 @@ class AuthRepository(
 ) {
     suspend fun login(usernameOrEmail: String, password: String): AuthResult<UserData> =
         withContext(Dispatchers.IO) {
+            if (MockAccounts.isMockEmail(usernameOrEmail)) {
+                val mockUser = MockAccounts.signIn(usernameOrEmail, password)
+                    ?: return@withContext AuthResult.Error("Wrong password for this test account")
+                sessionManager.saveSession(mockUser)
+                return@withContext AuthResult.Success(mockUser)
+            }
             try {
                 val textPlain = "text/plain".toMediaTypeOrNull()
                 val userBody = usernameOrEmail.toRequestBody(textPlain)
@@ -125,15 +131,12 @@ class AuthRepository(
             )
             val response = apiService.register(request)
             if (response.isSuccessful) {
-                // Also create local session upon registration
-                val userData = UserData(
-                    id = UUID.randomUUID().toString(),
-                    sessionToken = "cr_session_${UUID.randomUUID()}",
-                    username = fullName.filter { !it.isWhitespace() },
-                    email = email
-                )
-                sessionManager.saveSession(userData)
-                AuthResult.Success(true)
+                // Sign in for real, so the session has a server token and the user's workspaces.
+                when (val loginResult = login(email, password)) {
+                    is AuthResult.Success -> AuthResult.Success(true)
+                    is AuthResult.Error -> AuthResult.Error("Account created. Please sign in: ${loginResult.message}")
+                    AuthResult.Loading -> AuthResult.Loading
+                }
             } else {
                 AuthResult.Error("Registration failed: ${response.message()}")
             }

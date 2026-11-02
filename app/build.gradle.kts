@@ -39,6 +39,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // BuildConfig.DEBUG: test builds pre-fill the mock sign-in
+        buildConfig = true
     }
 }
 
@@ -68,6 +70,10 @@ dependencies {
 
     // Microsoft sign-in (OIDC authorization code + PKCE)
     implementation(libs.appauth)
+    // Relay: scan the reporter's QR code with Google's scanner (no camera permission needed)
+    implementation(libs.play.services.code.scanner)
+    // Draws the relay code as a QR code on the reporter's phone
+    implementation(libs.zxing.core)
 
     // Networking & APIs
     implementation(libs.retrofit)

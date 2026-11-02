@@ -4,8 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.cloudreel.mobile.data.model.Tenant
 import com.cloudreel.mobile.data.model.User
 import com.cloudreel.mobile.data.model.UserData
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +51,8 @@ class SessionManager(context: Context) {
             .putString(KEY_USER_ID, userData.id)
             .putString(KEY_USER_EMAIL, userData.email)
             .putString(KEY_USERNAME, userData.username)
+            // Workspaces the user broadcasts into, as the login returned them.
+            .putString(KEY_TENANTS, Gson().toJson(userData.tenants))
             .putLong(KEY_LOGIN_TIME, System.currentTimeMillis())
             .apply()
 
@@ -59,12 +64,16 @@ class SessionManager(context: Context) {
         val id = prefs.getString(KEY_USER_ID, "") ?: ""
         val email = prefs.getString(KEY_USER_EMAIL, "") ?: ""
         val username = prefs.getString(KEY_USERNAME, "") ?: ""
+        val tenants: List<Tenant> = prefs.getString(KEY_TENANTS, null)
+            ?.let { json -> runCatching { Gson().fromJson<List<Tenant>>(json, object : TypeToken<List<Tenant>>() {}.type) }.getOrNull() }
+            .orEmpty()
 
         return User(
             id = id,
             email = email,
             username = username,
-            sessionToken = token
+            sessionToken = token,
+            tenants = tenants
         )
     }
 
@@ -84,6 +93,7 @@ class SessionManager(context: Context) {
         private const val KEY_USER_EMAIL = "pcr_user_email"
         private const val KEY_USERNAME = "pcr_username"
         private const val KEY_LOGIN_TIME = "pcr_login_timestamp"
+        private const val KEY_TENANTS = "pcr_tenants"
 
         private const val SESSION_VALIDITY_MS = 30L * 24 * 60 * 60 * 1000 // 30 days
     }

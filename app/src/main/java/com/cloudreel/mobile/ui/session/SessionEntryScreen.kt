@@ -1,5 +1,6 @@
 package com.cloudreel.mobile.ui.session
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -113,7 +114,8 @@ fun SessionEntryScreen(
             // Simulated validation roundtrip to verify session existence/contract
             delay(650)
             isValidating = false
-            onValidationSuccess(trimmed)
+            // A meeting link carries the session id in ?id= (meeting.cloudreel.com/host?id=sfq-tbws-ydc).
+            onValidationSuccess(if (isUrl) Uri.parse(trimmed).getQueryParameter("id") ?: trimmed else trimmed)
         }
     }
 

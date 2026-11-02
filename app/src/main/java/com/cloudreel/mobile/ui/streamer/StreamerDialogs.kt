@@ -23,9 +23,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.cloudreel.mobile.theme.ErrorRed
 import com.cloudreel.mobile.theme.InfoBlue
 import com.cloudreel.mobile.ui.components.CloudReelInputField
+import com.cloudreel.mobile.ui.components.ConfirmDialog
 
 /** Metadata fields, shared by the tag popup and Settings > Metadata: one column, two in landscape. */
 @Composable
@@ -149,13 +149,13 @@ fun MetadataDialog(
 
 @Composable
 fun StopBroadcastDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Stop broadcast?") },
-        text = { Text("Your viewers will lose the stream.") },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text("Stop broadcast", color = ErrorRed) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Keep live") } }
+    ConfirmDialog(
+        title = "Stop broadcast?",
+        message = "Viewers will stop seeing your video.",
+        confirmText = "Stop",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        dismissText = "Keep live",
+        isDestructive = true
     )
 }

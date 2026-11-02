@@ -5,7 +5,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -20,8 +23,8 @@ import com.cloudreel.mobile.ui.auth.AuthViewModel
 import com.cloudreel.mobile.ui.auth.LoginScreen
 import com.cloudreel.mobile.ui.auth.SignUpScreen
 import com.cloudreel.mobile.ui.category.CategorySelectionScreen
+import com.cloudreel.mobile.ui.components.SignInRequiredDialog
 import com.cloudreel.mobile.ui.home.HomeViewModel
-import com.cloudreel.mobile.ui.mesh.CellularBondingMeshScreen
 import com.cloudreel.mobile.ui.relay.RelayScreen
 import com.cloudreel.mobile.ui.session.ActiveSessionScreen
 import com.cloudreel.mobile.ui.session.DeviceSetupScreen
@@ -32,6 +35,7 @@ import com.cloudreel.mobile.ui.session.SessionEntryScreen
 import com.cloudreel.mobile.ui.session.WaitingLobbyScreen
 import com.cloudreel.mobile.ui.splash.SplashScreen
 import com.cloudreel.mobile.ui.splash.SplashViewModel
+import com.cloudreel.mobile.ui.streamer.GoLiveSetupScreen
 import com.cloudreel.mobile.ui.streamer.RecordingsScreen
 import com.cloudreel.mobile.ui.streamer.StreamerRole
 import com.cloudreel.mobile.ui.streamer.StreamerScreen
@@ -45,11 +49,6 @@ fun CloudReelNavGraph(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
-    // The camera needs a signed-in account; Home and Broadcast both open it this way.
-    fun openStreamer() {
-        navController.navigate(if (sessionManager.isSessionActive()) Screen.Streamer.createRoute() else Screen.Login.route)
-    }
-
     NavHost(
         navController = navController,
         startDestination = Screen.Splash.route,
@@ -79,7 +78,7 @@ fun CloudReelNavGraph(
         }
 
         // ── 2. HOME (CATEGORY SELECTION) SCREEN ───────────────────────────────
-        // Join a debate, Report live, then direct rows for host, relay and network contribution.
+        // Join a debate, Report live, then direct rows for hosting and sharing mobile data.
         composable(
             route = Screen.CategorySelection.route,
             // Fade in from the splash; Back into home still uses the NavHost slide.
@@ -87,34 +86,35 @@ fun CloudReelNavGraph(
             popEnterTransition = null
         ) {
             val homeViewModel = HomeViewModel(sessionManager)
+            // Going live needs an account: signed-in reporters go to setup, others first see why they must sign in.
+            var isSignInPromptOpen by remember { mutableStateOf(false) }
             CategorySelectionScreen(
                 viewModel = homeViewModel,
                 onJoinWithCode = {
                     navController.navigate(Screen.SessionEntry.createRoute("participant"))
                 },
-                onGoLive = ::openStreamer,
+                onGoLive = {
+                    if (sessionManager.isSessionActive()) navController.navigate(Screen.GoLiveSetup.route) else isSignInPromptOpen = true
+                },
                 onHostDebate = {
                     navController.navigate(Screen.SessionEntry.createRoute("host"))
                 },
                 onRelay = {
                     navController.navigate(Screen.Relay.route)
                 },
-                onNetworkContribution = {
-                    navController.navigate(Screen.CellularBondingMesh.route)
-                },
                 onLogout = {
                     sessionManager.clearSession()
                 }
             )
-        }
-
-        // ── 5. CELLULAR BONDING MESH (NETWORK CONTRIBUTION) WORKFLOW ──────────
-        composable(
-            route = Screen.CellularBondingMesh.route
-        ) {
-            CellularBondingMeshScreen(
-                onNavigateBack = { navController.popBackStack() }
-            )
+            if (isSignInPromptOpen) {
+                SignInRequiredDialog(
+                    onSignIn = {
+                        isSignInPromptOpen = false
+                        navController.navigate(Screen.Login.route)
+                    },
+                    onDismiss = { isSignInPromptOpen = false }
+                )
+            }
         }
 
         // ── 6. SHARED SESSION URL / CODE ENTRY SCREEN ─────────────────────────
@@ -268,9 +268,8 @@ fun CloudReelNavGraph(
             LoginScreen(
                 viewModel = authViewModel,
                 onNavigateBack = { navController.popBackStack() },
-                // On successful authentication for Streamer, navigate directly to StreamerScreen!
                 onNavigateToHome = {
-                    navController.navigate(Screen.Streamer.createRoute()) {
+                    navController.navigate(Screen.GoLiveSetup.route) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
                 },
@@ -287,9 +286,8 @@ fun CloudReelNavGraph(
             val authViewModel = AuthViewModel(authRepository)
             SignUpScreen(
                 viewModel = authViewModel,
-                // On successful registration for Streamer, navigate directly to StreamerScreen!
                 onNavigateToHome = {
-                    navController.navigate(Screen.Streamer.createRoute()) {
+                    navController.navigate(Screen.GoLiveSetup.route) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
                 },
@@ -299,12 +297,25 @@ fun CloudReelNavGraph(
             )
         }
 
+        composable(route = Screen.GoLiveSetup.route) {
+            GoLiveSetupScreen(
+                viewModel = viewModel(),
+                onNavigateBack = { navController.popBackStack() },
+                onGoLive = { navController.navigate(Screen.Streamer.createRoute(isGoingLive = true)) },
+                onSignOut = {
+                    sessionManager.clearSession()
+                    navController.popBackStack(Screen.CategorySelection.route, inclusive = false)
+                }
+            )
+        }
+
         // ── 11. STREAMER DESTINATION WORKFLOW ─────────────────────────────────
         composable(
             route = Screen.Streamer.route,
             arguments = listOf(
                 navArgument("role") { type = NavType.StringType; defaultValue = "reporter" },
-                navArgument("code") { type = NavType.StringType; defaultValue = "" }
+                navArgument("code") { type = NavType.StringType; defaultValue = "" },
+                navArgument("live") { type = NavType.BoolType; defaultValue = false }
             )
         ) { backStackEntry ->
             val streamerViewModel: StreamerViewModel = viewModel()
@@ -317,6 +328,7 @@ fun CloudReelNavGraph(
                 onOpenSettings = { navController.navigate(Screen.StreamerSettings.route) },
                 role = role,
                 sessionCode = code,
+                isGoingLive = backStackEntry.arguments?.getBoolean("live") == true,
                 // Ending closes the session, so home; leaving keeps it running, so offer to rejoin.
                 onLeaveMeeting = { hasEnded ->
                     if (hasEnded) {

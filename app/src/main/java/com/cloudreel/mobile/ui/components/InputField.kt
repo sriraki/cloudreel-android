@@ -45,7 +45,8 @@ fun CloudReelInputField(
     minLines: Int = 1,
     focusColor: Color = CRViolet.forTheme(),
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None
 ) {
     val isError = !errorMessage.isNullOrBlank()
 
@@ -94,7 +95,7 @@ fun CloudReelInputField(
             visualTransformation = if (isPassword && !isPasswordVisible) {
                 PasswordVisualTransformation()
             } else {
-                VisualTransformation.None
+                visualTransformation
             },
             singleLine = minLines == 1,
             minLines = minLines,

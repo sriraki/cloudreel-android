@@ -40,7 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ScreenShare
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Group
@@ -71,6 +71,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -267,7 +268,7 @@ fun MeetingBars(
                     Text(formatCallTime(callSeconds), style = MaterialTheme.typography.labelLarge, color = Color.White)
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onFlip, enabled = isVisible) { Icon(Icons.Filled.Cameraswitch, contentDescription = "Switch camera", tint = Color.White) }
+                IconButton(onClick = onFlip, enabled = isVisible) { Icon(Icons.Filled.Cached, contentDescription = "Switch camera", tint = Color.White) }
                 Box {
                     TopPill(onClick = if (isVisible) { { onOpenPeople(ParticipantsTab.IN_CALL) } } else null) {
                         Icon(Icons.Filled.Group, contentDescription = "People", tint = Color.White, modifier = Modifier.size(18.dp))
@@ -319,8 +320,10 @@ fun MeetingBars(
                 )
                 if (state.isHostSession) {
                     BarButton(icon = Icons.AutoMirrored.Filled.ScreenShare, label = if (isScreenSharing) "Stop share" else "Share", isRed = isScreenSharing, onClick = onToggleScreenShare)
-                    BarButton(icon = Icons.Filled.FiberManualRecord, label = "Record", onClick = onRecord)
                 }
+                // Host and guests alike record only when they tap it.
+                val isRecording = state.recordingFolder != null
+                BarButton(icon = Icons.Filled.FiberManualRecord, label = if (isRecording) "Stop rec" else "Record", isRed = isRecording, onClick = onRecord)
                 BarButton(icon = Icons.Filled.CallEnd, label = "Leave", isRed = true, onClick = onLeave)
             }
         }
@@ -385,7 +388,8 @@ fun GuestActionsSheet(guest: Guest, viewModel: StreamerViewModel, onDismiss: () 
         action()
         onDismiss()
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Open fully, so a sideways phone shows every action.
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -655,19 +659,21 @@ private fun AddParticipant(state: StreamerUiState, viewModel: StreamerViewModel)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LeaveSessionSheet(isHost: Boolean, onLeave: () -> Unit, onEndForEveryone: () -> Unit, onStay: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onStay) {
+    // Fully open and scrollable, so a sideways phone can still reach Leave and Stay.
+    ModalBottomSheet(onDismissRequest = onStay, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Leave the session?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
                 if (isHost) {
-                    "Leave on your own and the guests stay connected, or end it for everyone and close the session. Ending can't be undone."
+                    "Guests can stay if you just leave."
                 } else {
-                    "You can rejoin with the same link while the session is active."
+                    "You can join again with the same link."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

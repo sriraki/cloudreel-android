@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <external-files-path name="recordings" path="Movies/" />
+    <!-- Download/CloudReel: the public folder on Android 11+, the app's own one before that -->
+    <external-path name="cloudreel_downloads" path="Download/CloudReel/" />
+    <external-files-path name="cloudreel_app_downloads" path="Download/CloudReel/" />
 </paths>

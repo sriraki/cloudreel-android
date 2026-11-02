@@ -17,20 +17,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CellTower
-import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
@@ -42,6 +38,9 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -56,11 +55,11 @@ import androidx.compose.ui.unit.dp
 import com.cloudreel.mobile.R
 import com.cloudreel.mobile.theme.CRBrandGradient
 import com.cloudreel.mobile.theme.CRIndigo
-import com.cloudreel.mobile.theme.CRMagenta
 import com.cloudreel.mobile.theme.CRPurple
 import com.cloudreel.mobile.theme.ErrorRed
 import com.cloudreel.mobile.theme.SuccessGreen
 import com.cloudreel.mobile.ui.components.CloudReelHeader
+import com.cloudreel.mobile.ui.components.SignOutDialog
 import com.cloudreel.mobile.ui.components.ListDivider
 import com.cloudreel.mobile.ui.components.ListGroup
 import com.cloudreel.mobile.ui.components.ListRow
@@ -71,7 +70,7 @@ import kotlin.math.roundToInt
 
 /**
  * Home: one front door for each kind of user (viewers join a channel's debate, reporters go live),
- * then one-tap rows for hosting, relaying and network contribution.
+ * then one-tap rows for hosting and sharing mobile data.
  */
 @Composable
 fun CategorySelectionScreen(
@@ -80,10 +79,10 @@ fun CategorySelectionScreen(
     onGoLive: () -> Unit,
     onHostDebate: () -> Unit,
     onRelay: () -> Unit,
-    onNetworkContribution: () -> Unit,
     onLogout: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var isSignOutOpen by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -93,23 +92,20 @@ fun CategorySelectionScreen(
         // Header with CloudReel logo top-left, theme toggle and optional sign out top-right
         CloudReelHeader(
             showSignOut = uiState.user != null,
-            onSignOutClick = {
-                viewModel.logout()
-                onLogout()
-            }
+            onSignOutClick = { isSignOutOpen = true }
         )
 
+        // Four items fit one screen, so the page doesn't scroll: the Report live photo takes whatever height is left.
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding()
-                .padding(top = 8.dp, bottom = 16.dp)
+                .padding(top = 8.dp, bottom = 12.dp)
         ) {
             JoinDebateCard(onClick = onJoinWithCode)
-            Spacer(modifier = Modifier.height(16.dp))
-            ReportLiveCard(bondingState = uiState.bondingState, onGoLive = onGoLive)
+            Spacer(modifier = Modifier.height(12.dp))
+            ReportLiveCard(bondingState = uiState.bondingState, onGoLive = onGoLive, modifier = Modifier.weight(1f))
 
             ListSectionTitle("More ways to take part")
             ListGroup {
@@ -128,16 +124,19 @@ fun CategorySelectionScreen(
                     accentColor = CRIndigo,
                     onClick = onRelay
                 )
-                ListDivider()
-                ListRow(
-                    title = stringResource(R.string.mesh_title),
-                    supporting = stringResource(R.string.mesh_description),
-                    icon = Icons.Default.NetworkCheck,
-                    accentColor = CRMagenta,
-                    onClick = onNetworkContribution
-                )
             }
         }
+    }
+
+    if (isSignOutOpen) {
+        SignOutDialog(
+            onSignOut = {
+                isSignOutOpen = false
+                viewModel.logout()
+                onLogout()
+            },
+            onDismiss = { isSignOutOpen = false }
+        )
     }
 }
 
@@ -150,22 +149,22 @@ private fun JoinDebateCard(onClick: () -> Unit) {
             .clip(RoundedCornerShape(24.dp))
             .background(CRBrandGradient)
             .clickable(interactionSource = null, indication = ripple(color = Color.White), onClick = onClick)
-            .padding(20.dp)
+            .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AvatarStack(listOf(R.drawable.category_host, R.drawable.category_guest_1, R.drawable.category_guest_2))
             Spacer(modifier = Modifier.weight(1f))
             LivePill(background = Color.Black.copy(alpha = 0.25f))
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text("Join a debate", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
-            "Enter the code from your channel and take part live.",
+            "Enter your channel's code and take part live.",
             style = MaterialTheme.typography.bodyMedium,
             color = Color.White.copy(alpha = 0.9f)
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Button(
             onClick = onClick,
             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = CRPurple)
@@ -179,12 +178,11 @@ private fun JoinDebateCard(onClick: () -> Unit) {
 
 /** For reporters: a field shot, whether the bonded network is ready, and a red Go live button like the camera's. */
 @Composable
-private fun ReportLiveCard(bondingState: NetworkBondingState, onGoLive: () -> Unit) {
+private fun ReportLiveCard(bondingState: NetworkBondingState, onGoLive: () -> Unit, modifier: Modifier = Modifier) {
     val isNetworkReady = bondingState.wifiConnected || bondingState.cellular5GConnected
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 200.dp)
             .clip(RoundedCornerShape(24.dp))
             .clickable(interactionSource = null, indication = ripple(color = Color.White), onClick = onGoLive)
     ) {
@@ -200,47 +198,48 @@ private fun ReportLiveCard(bondingState: NetworkBondingState, onGoLive: () -> Un
                 .matchParentSize()
                 .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.75f to Color.Transparent))
         )
+        // Network state sits in the top corner, so it never adds a row to the card.
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(12.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.Black.copy(alpha = 0.45f))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (isNetworkReady) SuccessGreen else Color.White.copy(alpha = 0.5f)))
+            Text(
+                text = if (isNetworkReady) "Network ready · ${bondingState.bondedSpeedMbps.roundToInt()} Mbps" else "Checking network…",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+        // Text stays on the left so the reporter's face on the right stays visible.
         Column(
             modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(20.dp)
+                .align(Alignment.BottomStart)
+                .fillMaxWidth(0.66f)
+                .padding(16.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Text("Report live", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                "Stream live from anywhere.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.9f)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(
+                onClick = onGoLive,
+                colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = Color.White)
             ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (isNetworkReady) SuccessGreen else Color.White.copy(alpha = 0.5f)))
-                Text(
-                    text = if (isNetworkReady) "Network ready · ${bondingState.bondedSpeedMbps.roundToInt()} Mbps" else "Checking network…",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            // Text stays on the left so the reporter's face on the right stays visible; the network label above may be wider.
-            Column(modifier = Modifier.fillMaxWidth(0.66f)) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Report live", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    "Stream from any location for your channel.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.9f)
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Button(
-                    onClick = onGoLive,
-                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = Color.White)
-                ) {
-                    Icon(Icons.Default.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Go live", fontWeight = FontWeight.SemiBold)
-                }
+                Icon(Icons.Default.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Go live", fontWeight = FontWeight.SemiBold)
             }
         }
     }

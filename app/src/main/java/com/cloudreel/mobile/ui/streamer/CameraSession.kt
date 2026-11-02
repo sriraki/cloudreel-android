@@ -13,6 +13,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.ExperimentalPersistentRecording
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.Quality
@@ -28,12 +29,15 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /** Thin wrapper over CameraX: one preview, one video recorder, and the manual controls. */
-@OptIn(ExperimentalCamera2Interop::class)
+@OptIn(ExperimentalCamera2Interop::class, ExperimentalPersistentRecording::class)
 class CameraSession(private val context: Context) {
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var previewUseCase: Preview? = null
     private var videoCapture: VideoCapture<Recorder>? = null
+    // What videoCapture was built for, so a lens switch can rebind the same one and keep recording.
+    private var captureFormat: VideoFormat? = null
+    private var captureFrameRate: Int? = null
     private var recording: Recording? = null
     private var camera: Camera? = null
 
@@ -74,20 +78,23 @@ class CameraSession(private val context: Context) {
                     720 -> Quality.HD
                     else -> Quality.SD
                 }
-                val recorder = Recorder.Builder()
-                    .setQualitySelector(
-                        QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality))
-                    )
-                    .build()
                 // 50 and 60 fps depend on the phone; without a matching range the camera picks its own rate.
                 val supportedRanges = provider.getCameraInfo(selector).supportedFrameRateRanges
                 val frameRate = format.captureFps?.takeIf { fps -> supportedRanges.any { it.upper == fps } }
                 if (format.captureFps != null && frameRate == null) {
                     onMessage("${format.captureFps} fps is not supported on this phone, using auto frame rate")
                 }
-                val capture = VideoCapture.Builder(recorder)
+                // Flipping keeps the same capture, so a running (persistent) recording carries on with the other lens.
+                val reusableCapture = videoCapture.takeIf { format == captureFormat && frameRate == captureFrameRate }
+                val capture = reusableCapture ?: VideoCapture.Builder(
+                    Recorder.Builder()
+                        .setQualitySelector(QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality)))
+                        .build()
+                )
                     .apply { if (frameRate != null) setTargetFrameRate(Range(frameRate, frameRate)) }
                     .build()
+                captureFormat = format
+                captureFrameRate = frameRate
                 val preview = Preview.Builder().build().also {
                     it.surfaceProvider = previewView.surfaceProvider
                 }
@@ -151,17 +158,20 @@ class CameraSession(private val context: Context) {
 
     // ── Recording ─────────────────────────────────────────────────────────────
 
+    /** Starts recording to [file]; false when the camera isn't ready yet. Survives a lens switch. */
     @SuppressLint("MissingPermission") // the screen only shows the camera after the permission is granted
-    fun startRecording(file: File, isMuted: Boolean, onEvent: (VideoRecordEvent) -> Unit) {
-        val capture = videoCapture ?: return
+    fun startRecording(file: File, isMuted: Boolean, onEvent: (VideoRecordEvent) -> Unit): Boolean {
+        val capture = videoCapture ?: return false
         recording = capture.output
             .prepareRecording(context, FileOutputOptions.Builder(file).build())
             .withAudioEnabled()
+            .asPersistentRecording()
             .start(ContextCompat.getMainExecutor(context)) { event ->
                 if (event is VideoRecordEvent.Finalize) recording = null
                 onEvent(event)
             }
         recording?.mute(isMuted)
+        return true
     }
 
     fun pauseRecording() = recording?.pause()

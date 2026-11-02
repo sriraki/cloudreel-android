@@ -18,21 +18,22 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,9 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.cloudreel.mobile.theme.ErrorRed
 import com.cloudreel.mobile.theme.SuccessGreen
+import com.cloudreel.mobile.ui.components.ConfirmDialog
 import java.io.File
 
-/** Local recordings made in Store mode. Upload sends a file to the MAM only when the user taps it. */
+/** Recordings saved on the phone, one tab per folder. Upload sends a file to the MAM only when the user taps it. */
 @Composable
 fun RecordingsScreen(
     viewModel: StreamerViewModel,
@@ -55,9 +57,11 @@ fun RecordingsScreen(
     var selectedFiles by remember { mutableStateOf(setOf<File>()) }
     var filesPendingDelete by remember { mutableStateOf<Set<File>?>(null) }
 
+    var selectedFolder by rememberSaveable { mutableStateOf(RecordingFolder.REPORT_LIVE) }
+
     LaunchedEffect(Unit) { viewModel.refreshRecordings() }
 
-    val recordings = state.recordings
+    val recordings = state.recordings.filter { it.folder == selectedFolder }
     val usedBytes = recordings.sumOf { it.sizeBytes }
     val freeBytes = recordings.firstOrNull()?.file?.parentFile?.usableSpace
 
@@ -98,10 +102,23 @@ fun RecordingsScreen(
             }
         }
 
+        ScrollableTabRow(selectedTabIndex = selectedFolder.ordinal, edgePadding = 8.dp) {
+            RecordingFolder.entries.forEach { folder ->
+                Tab(
+                    selected = folder == selectedFolder,
+                    onClick = {
+                        selectedFolder = folder
+                        selectedFiles = emptySet()
+                    },
+                    text = { Text(folder.label) }
+                )
+            }
+        }
+
         if (recordings.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "No recordings yet.",
+                    text = "No recordings yet. They're saved in Download/CloudReel/${selectedFolder.label}.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -198,18 +215,17 @@ fun RecordingsScreen(
     }
 
     filesPendingDelete?.let { files ->
-        AlertDialog(
-            onDismissRequest = { filesPendingDelete = null },
-            title = { Text(if (files.size == 1) "Delete recording?" else "Delete ${files.size} recordings?") },
-            text = { Text("They are removed from this phone and cannot be recovered.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteRecordings(files)
-                    selectedFiles = selectedFiles - files
-                    filesPendingDelete = null
-                }) { Text("Delete", color = ErrorRed) }
+        ConfirmDialog(
+            title = if (files.size == 1) "Delete recording?" else "Delete ${files.size} recordings?",
+            message = "You can't get it back after this.",
+            confirmText = "Delete",
+            onConfirm = {
+                viewModel.deleteRecordings(files)
+                selectedFiles = selectedFiles - files
+                filesPendingDelete = null
             },
-            dismissButton = { TextButton(onClick = { filesPendingDelete = null }) { Text("Cancel") } }
+            onDismiss = { filesPendingDelete = null },
+            isDestructive = true
         )
     }
 }

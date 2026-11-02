@@ -3,11 +3,13 @@ package com.cloudreel.mobile.ui.streamer
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cloudreel.mobile.data.local.SessionManager
 import com.cloudreel.mobile.data.model.User
+import com.cloudreel.mobile.ui.relay.generateRelayCode
 import com.google.gson.Gson
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -44,9 +46,19 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(StreamerUiState())
     val uiState: StateFlow<StreamerUiState> = _uiState.asStateFlow()
 
-    private val recordingsDir: File =
-        (application.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: application.filesDir)
-            .apply { mkdirs() }
+    // Download/CloudReel on the phone, where Files and Gallery show it and it survives an uninstall.
+    // shortcut: before Android 11 that needs the storage permission, so older phones keep it in the app's own
+    // folder; ask for WRITE_EXTERNAL_STORAGE there if they need it too.
+    private val recordingsRoot: File = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "CloudReel")
+    } else {
+        File(application.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: application.filesDir, "CloudReel")
+    }
+
+    // Clips recorded before the folders existed; they stay listed under Recordings.
+    private val legacyRecordingsDir: File? = application.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+
+    private fun recordingsDir(folder: RecordingFolder) = File(recordingsRoot, folder.label).apply { mkdirs() }
 
     private val uploadPrefs =
         application.getSharedPreferences(UPLOAD_PREFS_NAME, Context.MODE_PRIVATE)
@@ -73,7 +85,8 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
 
     // ── Saved settings ────────────────────────────────────────────────────────
 
-    private fun restoreSettings() {
+    /** Reloads what Settings or the Go live setup page saved, e.g. when coming back to setup from the camera. */
+    fun restoreSettings() {
         val saved = settingsPrefs.getString(KEY_SETTINGS, null)
             ?.let { json -> runCatching { gson.fromJson(json, SavedSettings::class.java) }.getOrNull() }
             ?: return
@@ -112,7 +125,7 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
     // ── Live (simulated) ──────────────────────────────────────────────────────
 
     fun startLive() {
-        _uiState.update { it.copy(phase = StreamPhase.CONNECTING, elapsedSeconds = 0) }
+        _uiState.update { it.copy(phase = StreamPhase.CONNECTING, elapsedSeconds = 0, relayCode = generateRelayCode()) }
         viewModelScope.launch {
             delay(CONNECT_DELAY_MS)
             if (_uiState.value.phase == StreamPhase.CONNECTING) {
@@ -121,6 +134,11 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
+
+    fun newRelayCode() = _uiState.update { it.copy(relayCode = generateRelayCode()) }
+
+    // shortcut: adds to the demo quota; the plan's remaining minutes should come from the backend.
+    fun addOneHour() = _uiState.update { it.copy(timeLeftSeconds = it.timeLeftSeconds + 3600) }
 
     fun stopSession() {
         tickerJob?.cancel()
@@ -182,11 +200,11 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
 
     // ── Store (real recording, driven by camera events) ───────────────────────
 
-    fun newRecordingFile(): File {
+    fun newRecordingFile(folder: RecordingFolder): File {
         val format = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
         if (_uiState.value.settings.filenameTime == FilenameTime.UTC) format.timeZone = TimeZone.getTimeZone("UTC")
         val stamp = format.format(Date())
-        return File(recordingsDir, "${_uiState.value.filePrefix}_$stamp.mp4")
+        return File(recordingsDir(folder), "${_uiState.value.filePrefix}_$stamp.mp4")
     }
 
     fun onRecordingStarted() {
@@ -206,20 +224,25 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun onRecordingFinished(errorMessage: String?) {
-        stopSession()
+    /** A recording of any kind ended. Only a Store-mode clip is the session itself, so only it ends the session. */
+    fun onRecordingFinished(folder: RecordingFolder, errorMessage: String?) {
+        _uiState.update { it.copy(recordingFolder = null) }
+        if (folder == RecordingFolder.RECORDINGS) stopSession()
         refreshRecordings()
-        showMessage(errorMessage ?: "Recording saved. Open the cloud icon to upload.")
+        showMessage(errorMessage ?: "Saved to Download/CloudReel/${folder.label}")
     }
 
     // ── Recordings library ────────────────────────────────────────────────────
 
     fun refreshRecordings() {
         val uploadedNames = uploadPrefs.getStringSet(KEY_UPLOADED, emptySet()).orEmpty()
-        val items = recordingsDir.listFiles { file -> file.extension == "mp4" }
-            .orEmpty()
-            .sortedByDescending { it.lastModified() }
-            .map { RecordingItem(it, it.length(), it.name in uploadedNames) }
+        val items = RecordingFolder.entries
+            .flatMap { folder ->
+                val dirs = listOfNotNull(recordingsDir(folder), legacyRecordingsDir.takeIf { folder == RecordingFolder.RECORDINGS })
+                dirs.flatMap { dir -> dir.listFiles { file -> file.extension == "mp4" }.orEmpty().map { it to folder } }
+            }
+            .sortedByDescending { (file, _) -> file.lastModified() }
+            .map { (file, folder) -> RecordingItem(file, file.length(), file.name in uploadedNames, folder) }
         _uiState.update { it.copy(recordings = items) }
     }
 

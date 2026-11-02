@@ -27,10 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mail
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,6 +54,7 @@ import com.cloudreel.mobile.theme.forTheme
 import com.cloudreel.mobile.ui.components.BottomActionBar
 import com.cloudreel.mobile.ui.components.CloudReelTopBar
 import com.cloudreel.mobile.ui.components.CloudReelInputField
+import com.cloudreel.mobile.ui.components.ConfirmDialog
 import com.cloudreel.mobile.ui.components.GradientButton
 
 @Composable
@@ -251,36 +250,15 @@ fun LoginScreen(
 
     // Forgot Password Dialog
     if (showForgotDialog) {
-        AlertDialog(
-            onDismissRequest = { showForgotDialog = false },
-            title = {
-                Text(
-                    text = "Password Recovery",
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+        ConfirmDialog(
+            title = "Reset password",
+            message = if (state.email.isBlank()) "We'll email you a link to set a new password." else "We'll email ${state.email} a link to set a new password.",
+            confirmText = "Send link",
+            onConfirm = {
+                showForgotDialog = false
+                viewModel.requestPasswordReset(state.email.ifBlank { "your work email" })
             },
-            text = {
-                Text(
-                    text = "Enter your work email address (${state.email.ifBlank { "e.g. name@company.com" }}) to receive password reset instructions.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showForgotDialog = false
-                        viewModel.requestPasswordReset(state.email.ifBlank { "your work email" })
-                    }
-                ) {
-                    Text("Send Instructions", color = CRViolet.forTheme(), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showForgotDialog = false }) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            onDismiss = { showForgotDialog = false }
         )
     }
 }

@@ -2,7 +2,9 @@ package com.cloudreel.mobile.ui.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.cloudreel.mobile.BuildConfig
 import com.cloudreel.mobile.data.model.AuthResult
+import com.cloudreel.mobile.data.remote.MockAccounts
 import com.cloudreel.mobile.data.remote.AuthRepository
 import com.cloudreel.mobile.data.remote.MicrosoftIdentity
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -47,7 +49,10 @@ class AuthViewModel(
     private val authRepository: AuthRepository
 ) : ViewModel() {
 
-    private val _loginState = MutableStateFlow(LoginUiState())
+    // Test builds open Sign In with the mock reporter filled in; the store build starts empty.
+    private val _loginState = MutableStateFlow(
+        if (BuildConfig.DEBUG) LoginUiState(email = MockAccounts.DEMO_EMAIL, password = MockAccounts.DEMO_PASSWORD) else LoginUiState()
+    )
     val loginState: StateFlow<LoginUiState> = _loginState.asStateFlow()
 
     private val _signUpState = MutableStateFlow(SignUpUiState())

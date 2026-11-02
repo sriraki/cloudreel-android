@@ -37,10 +37,8 @@
     <!-- Broadcast Options -->
     <string name="streamer_title">Streamer</string>
     <string name="streamer_description">Go live and stream video.</string>
-    <string name="relay_title">Relay</string>
-    <string name="relay_description">Lend your mobile data to a live stream.</string>
-    <string name="mesh_title">Network Contribution</string>
-    <string name="mesh_description">Boost a stream with your network.</string>
+    <string name="relay_title">Share mobile data</string>
+    <string name="relay_description">Give a reporter\'s live stream an extra connection.</string>
 
     <!-- Live Sessions Options -->
     <string name="start_as_host_title">Start as Host</string>

@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -69,7 +70,8 @@ fun StreamerScreen(
     onOpenSettings: () -> Unit,
     role: StreamerRole = StreamerRole.REPORTER,
     sessionCode: String = "",
-    onLeaveMeeting: (hasEnded: Boolean) -> Unit = {}
+    onLeaveMeeting: (hasEnded: Boolean) -> Unit = {},
+    isGoingLive: Boolean = false
 ) {
     val context = LocalContext.current
     val cameraPermission = rememberCameraPermission()
@@ -93,11 +95,12 @@ fun StreamerScreen(
             PreviewOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             PreviewOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
-        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+        // The rest of the app is portrait; going back to "unspecified" left setup and home stuck sideways after a 16:9 broadcast.
+        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
     }
 
     if (cameraPermission.isGranted) {
-        CameraContent(viewModel, onNavigateBack, onOpenRecordings, onOpenSettings, isMeeting, onLeaveMeeting)
+        CameraContent(viewModel, onNavigateBack, onOpenRecordings, onOpenSettings, isMeeting, onLeaveMeeting, isGoingLive)
     } else {
         PermissionGate(
             wasDenied = cameraPermission.wasDenied,
@@ -115,7 +118,8 @@ private fun CameraContent(
     onOpenRecordings: () -> Unit,
     onOpenSettings: () -> Unit,
     isMeeting: Boolean,
-    onLeaveMeeting: (hasEnded: Boolean) -> Unit
+    onLeaveMeeting: (hasEnded: Boolean) -> Unit,
+    isGoingLive: Boolean
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -137,6 +141,7 @@ private fun CameraContent(
     var isMetadataOpen by remember { mutableStateOf(false) }
     var isFormatPickerOpen by remember { mutableStateOf(false) }
     var isStopConfirmOpen by remember { mutableStateOf(false) }
+    var isDetailsOpen by remember { mutableStateOf(false) }
     // Go live waits for the metadata popup when Settings asks for it.
     var isGoLivePending by remember { mutableStateOf(false) }
     // Double tap on the preview hides or shows every overlay for a clean frame.
@@ -217,7 +222,7 @@ private fun CameraContent(
 
     // The meter always shows the mic, idle or live. While CameraX records a file it owns the
     // mic and its recording stats feed the meter instead.
-    val isCameraRecordingAudio = state.mode == StreamMode.STORE && state.isSessionActive
+    val isCameraRecordingAudio = state.recordingFolder != null
     LaunchedEffect(state.isMicMuted, isCameraRecordingAudio) {
         if (state.isMicMuted) {
             viewModel.update { it.copy(audioLevel = 0f) }
@@ -247,19 +252,32 @@ private fun CameraContent(
     }
 
     // ── Actions ───────────────────────────────────────────────────────────────
-    fun startStoreRecording() {
-        cameraSession.startRecording(viewModel.newRecordingFile(), state.isMicMuted) { event ->
+    /** Records this phone's camera and mic into [folder]. A Store clip is the session itself; other kinds run alongside. */
+    fun startFileRecording(folder: RecordingFolder) {
+        val isStarted = cameraSession.startRecording(viewModel.newRecordingFile(folder), state.isMicMuted) { event ->
             when (event) {
-                is VideoRecordEvent.Start -> viewModel.onRecordingStarted()
+                is VideoRecordEvent.Start -> if (folder == RecordingFolder.RECORDINGS) viewModel.onRecordingStarted()
                 is VideoRecordEvent.Status -> {
                     val amplitude = event.recordingStats.audioStats.audioAmplitude.toFloat()
                     viewModel.update { it.copy(audioLevel = if (amplitude > 1f) amplitude / 32767f else amplitude) }
                 }
                 is VideoRecordEvent.Finalize -> viewModel.onRecordingFinished(
+                    folder,
                     if (event.hasError()) "Recording failed (code ${event.error})" else null
                 )
                 else -> Unit
             }
+        }
+        if (isStarted) viewModel.update { it.copy(recordingFolder = folder) }
+    }
+
+    // Every broadcast is also saved on the phone: it starts once the broadcast is up and the camera is
+    // ready, and ends with the broadcast. Pause pauses it too (onPause below).
+    val isBroadcasting = !isMeeting && state.mode == StreamMode.LIVE && state.isSessionActive && state.phase != StreamPhase.CONNECTING
+    LaunchedEffect(isBroadcasting, boundVersion) {
+        when {
+            isBroadcasting && state.recordingFolder == null -> startFileRecording(RecordingFolder.REPORT_LIVE)
+            !isBroadcasting && state.recordingFolder == RecordingFolder.REPORT_LIVE -> cameraSession.stopRecording()
         }
     }
 
@@ -273,15 +291,24 @@ private fun CameraContent(
                 isMetadataOpen = true
             }
             state.mode == StreamMode.LIVE -> viewModel.startLive()
-            else -> startStoreRecording()
+            else -> startFileRecording(RecordingFolder.RECORDINGS)
+        }
+    }
+
+    // From the setup page's Go live: start the broadcast once. Stop keeps the camera open to go live again; back returns to setup.
+    var hasStartedFromSetup by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (isGoingLive && !hasStartedFromSetup && !state.isSessionActive) {
+            hasStartedFromSetup = true
+            onRecordClick()
         }
     }
 
     // Out of quota: end whatever is running.
     LaunchedEffect(state.timeLeftSeconds, state.phase) {
         if (state.timeLeftSeconds == 0 && state.isSessionActive) {
-            if (state.mode == StreamMode.LIVE) viewModel.stopSession() else cameraSession.stopRecording()
             viewModel.showMessage("Time limit reached")
+            if (state.mode == StreamMode.LIVE) viewModel.stopSession() else cameraSession.stopRecording()
         }
     }
 
@@ -333,14 +360,18 @@ private fun CameraContent(
         onOpenRecordings = onOpenRecordings,
         onOpenSettings = onOpenSettings,
         onOpenMetadata = { isMetadataOpen = true },
-        onToggleFormats = { isFormatPickerOpen = !isFormatPickerOpen },
+        // The chip always shows the quality; changing it restarts the camera, which would cut the file and the stream.
+        onToggleFormats = {
+            if (state.isSessionActive) viewModel.showMessage("Stop to change quality") else isFormatPickerOpen = !isFormatPickerOpen
+        },
         onSelectFormat = { format ->
             isFormatPickerOpen = false
             viewModel.update { it.copy(videoFormat = format) }
             if (!format.isNative) viewModel.showMessage("${format.displayName} saved. $NOT_ACTIVE_NOTE, the camera records progressive video.")
         },
         onSelectTool = { tool -> selectedTool = if (selectedTool == tool) null else tool },
-        onUpdate = viewModel::update
+        onUpdate = viewModel::update,
+        onOpenDetails = { isDetailsOpen = true }
     )
 
     val toggleOverlays: (() -> Unit)? = if (isDoubleTapEnabled) {
@@ -405,7 +436,15 @@ private fun CameraContent(
                 onToggleVideo = { viewModel.update { it.copy(isCameraOff = !it.isCameraOff) } },
                 onToggleMic = { viewModel.update { it.copy(isMicMuted = !it.isMicMuted) } },
                 onToggleScreenShare = ::onToggleScreenShare,
-                onRecord = { viewModel.showMessage("Session recording: $NOT_ACTIVE_NOTE") },
+                // Only this phone's camera and mic: the whole meeting can only be recorded by the session server.
+                onRecord = {
+                    if (state.recordingFolder != null) {
+                        cameraSession.stopRecording()
+                    } else {
+                        startFileRecording(if (state.isHostSession) RecordingFolder.HOST_SESSIONS else RecordingFolder.JOINED_MEETINGS)
+                        viewModel.showMessage("Recording your camera and mic")
+                    }
+                },
                 onLeave = { isLeaveSheetOpen = true },
                 onAdmit = viewModel::admitGuest,
                 onDeny = viewModel::denyGuest
@@ -486,9 +525,19 @@ private fun CameraContent(
         StopBroadcastDialog(
             onConfirm = {
                 isStopConfirmOpen = false
+                isDetailsOpen = false
                 viewModel.stopSession()
             },
             onDismiss = { isStopConfirmOpen = false }
+        )
+    }
+    if (isDetailsOpen) {
+        LiveDetailsSheet(
+            state = state,
+            workspaceName = viewModel.signedInUser?.tenants?.joinToString { it.name }?.ifBlank { null },
+            viewModel = viewModel,
+            onStop = { isStopConfirmOpen = true },
+            onDismiss = { isDetailsOpen = false }
         )
     }
 }

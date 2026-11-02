@@ -5,6 +5,10 @@ import androidx.annotation.DrawableRes
 import com.cloudreel.mobile.R
 import java.io.File
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 enum class StreamMode(val label: String) {
     LIVE("Live"),
@@ -99,6 +103,12 @@ enum class FilenameTime(val label: String) {
     UTC("UTC+0")
 }
 
+/** Codec the live stream is encoded with. H.265 needs about half the data of H.264 for the same picture. */
+enum class VideoCodec(val label: String) {
+    H265("H.265"),
+    H264("H.264")
+}
+
 enum class LogSeverity(val label: String) {
     ERROR("Error"),
     WARNING("Warning"),
@@ -128,10 +138,12 @@ data class StreamerSettings(
     val isDoubleTapHidesControls: Boolean = true,
     val isAudioPassThrough: Boolean = false,
     val isTallyLight: Boolean = false,
-    val logSeverity: LogSeverity = LogSeverity.INFO
+    val logSeverity: LogSeverity = LogSeverity.INFO,
+    val codec: VideoCodec = VideoCodec.H265
 )
 
-val LATENCY_OPTIONS_SECONDS = listOf(0.5f, 1f, 2f, 5f)
+// The SRT delays the ingest server accepts, as in the production StreamLink app.
+val LATENCY_OPTIONS_SECONDS = listOf(2f, 3f, 4f)
 
 // shortcut: fixed demo quota, replace with the plan's remaining time from the backend
 const val DEMO_QUOTA_SECONDS = 2 * 60 * 60
@@ -158,10 +170,19 @@ data class LinkStatus(
     val megabitsPerSecond: Float
 )
 
+/** The folders under Download/CloudReel, one per kind of recording; the Recordings screen has a tab for each. */
+enum class RecordingFolder(val label: String) {
+    REPORT_LIVE("Report live"),
+    HOST_SESSIONS("Host sessions"),
+    JOINED_MEETINGS("Joined meetings"),
+    RECORDINGS("Recordings")
+}
+
 data class RecordingItem(
     val file: File,
     val sizeBytes: Long,
-    val isUploaded: Boolean
+    val isUploaded: Boolean,
+    val folder: RecordingFolder
 )
 
 /** A tile's place in the meeting frame, as fractions of the frame's width and height. */
@@ -259,8 +280,12 @@ data class StreamerUiState(
     val audioLevel: Float = 0f,
     val filePrefix: String = "CR",
     val recordings: List<RecordingItem> = emptyList(),
+    // The folder of the file being recorded right now, null when nothing is.
+    val recordingFolder: RecordingFolder? = null,
     val uploadProgress: Map<String, Float> = emptyMap(),
     val message: String? = null,
+    // Code a relay phone enters to add its mobile data to this broadcast; a new one each time we go live.
+    val relayCode: String = "",
     // ── Meeting (the camera opened from Start as Host, or by a guest the host admitted) ──
     val isHostSession: Boolean = false,
     val isGuestSession: Boolean = false,
@@ -300,6 +325,30 @@ fun formatCallTime(totalSeconds: Int): String {
     val minutes = totalSeconds % 3600 / 60
     val seconds = totalSeconds % 60
     return if (hours > 0) String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds) else String.format(Locale.US, "%02d:%02d", minutes, seconds)
+}
+
+private val ZOOM_PRESETS = listOf(1f, 2f, 3f)
+private const val ZOOM_SNAP_FRACTION = 0.04f
+
+/** Stops marked on the zoom bar: the widest zoom (below 1× with an ultra-wide lens), then 1×, 2×, 3× when the camera reaches them. */
+fun zoomStops(minZoom: Float, maxZoom: Float): List<Float> =
+    listOf(minZoom) + ZOOM_PRESETS.filter { it > minZoom + 0.05f && it <= maxZoom }
+
+/** Where a zoom sits along the bar, 0 to 1, on a log scale so 1× to 2× gets as much room as 2× to 4×. */
+fun zoomFraction(zoom: Float, minZoom: Float, maxZoom: Float): Float =
+    if (maxZoom <= minZoom) 0f else (ln(zoom / minZoom) / ln(maxZoom / minZoom)).coerceIn(0f, 1f)
+
+/** The zoom at a point along the bar, snapped to a stop when the point is close to one. */
+fun zoomAtFraction(fraction: Float, minZoom: Float, maxZoom: Float): Float {
+    val clamped = fraction.coerceIn(0f, 1f)
+    return zoomStops(minZoom, maxZoom).firstOrNull { abs(zoomFraction(it, minZoom, maxZoom) - clamped) < ZOOM_SNAP_FRACTION }
+        ?: (minZoom * (maxZoom / minZoom).pow(clamped))
+}
+
+/** 1×, 2× for whole values, 0.6× or 1.4× otherwise. */
+fun formatZoom(zoom: Float): String {
+    val rounded = zoom.roundToInt()
+    return if (abs(zoom - rounded) < 0.05f) "$rounded×" else String.format(Locale.US, "%.1f×", zoom)
 }
 
 fun formatTimeLeft(totalSeconds: Int): String {
