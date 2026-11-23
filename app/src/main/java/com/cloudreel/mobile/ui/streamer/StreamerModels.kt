@@ -139,8 +139,31 @@ data class StreamerSettings(
     val isAudioPassThrough: Boolean = false,
     val isTallyLight: Boolean = false,
     val logSeverity: LogSeverity = LogSeverity.INFO,
-    val codec: VideoCodec = VideoCodec.H265
+    val codec: VideoCodec = VideoCodec.H265,
+    // The guided tour runs by itself the first time the camera opens; "?" replays it.
+    val hasSeenCameraTour: Boolean = false,
+    // The meeting screen's tour, the same way, once as host and once as guest.
+    val hasSeenHostTour: Boolean = false,
+    val hasSeenGuestTour: Boolean = false
 )
+
+/** The four formats the quality dropdown offers; the rest stay in All stream settings. */
+val QUALITY_PRESETS = listOf(
+    VideoFormat.P720_30 to "720P",
+    VideoFormat.P720_60 to "720P60",
+    VideoFormat.P1080_30 to "1080P",
+    VideoFormat.P1080_60 to "1080P60"
+)
+
+/** Which back lens the camera dropdown keeps: auto lets zoom pick the lens, the others hold one lens. */
+enum class BackLens(val label: String) {
+    AUTO("Back (auto)"),
+    WIDE("Back wide (1×)"),
+    ULTRA_WIDE("Back ultra wide (0.5×)")
+}
+
+/** A microphone the phone has connected right now; [deviceId] is Android's AudioDeviceInfo id. */
+data class MicInput(val deviceId: Int, val label: String)
 
 // The SRT delays the ingest server accepts, as in the production StreamLink app.
 val LATENCY_OPTIONS_SECONDS = listOf(2f, 3f, 4f)
@@ -172,7 +195,7 @@ data class LinkStatus(
 
 /** The folders under Download/CloudReel, one per kind of recording; the Recordings screen has a tab for each. */
 enum class RecordingFolder(val label: String) {
-    REPORT_LIVE("Report live"),
+    STREAM_LIVE("Stream live"),
     HOST_SESSIONS("Host sessions"),
     JOINED_MEETINGS("Joined meetings"),
     RECORDINGS("Recordings")
@@ -241,19 +264,11 @@ val SAMPLE_GUESTS = listOf(
     Guest(1, "Priya Sharma", R.drawable.category_guest_1),
     Guest(2, "Arjun Rao", R.drawable.category_guest_2, isMuted = true)
 )
-val SAMPLE_WAITING_GUESTS = listOf(
-    Guest(3, "Ravi Kumar", R.drawable.category_host),
-    Guest(4, "Meera Iyer"),
-    Guest(5, "Sameer Khan"),
-    Guest(6, "Lakshmi Nair"),
-    Guest(7, "Vikram Singh"),
-    Guest(8, "Anjali Desai"),
-    Guest(9, "Rahul Menon"),
-    Guest(10, "Deepa Pillai")
-)
 
 /** What a guest sees once admitted: the host and the other guests. */
 val SAMPLE_GUEST_VIEW = listOf(Guest(11, "Ravi Kumar (Host)", R.drawable.category_host)) + SAMPLE_GUESTS
+
+const val INVITE_ARRIVAL_MILLIS = 4000L
 
 val INVITE_QUALITIES = listOf("1080p", "720p", "480p", "360p", "240p", "180p", "120p")
 
@@ -273,7 +288,13 @@ data class StreamerUiState(
     val whiteBalance: WhiteBalance = WhiteBalance.AUTO,
     val zoomRatio: Float = 1f,
     val isFrontCamera: Boolean = false,
-    val isToolsOpen: Boolean = false,
+    val backLens: BackLens = BackLens.AUTO,
+    // The microphone picked in the dropdown; null follows Android's default.
+    val micInputId: Int? = null,
+    // Meeting sound (host and anchors) in the reporter's headphones; the button shows while Return audio is on.
+    val isMeetingAudioOn: Boolean = true,
+    // The More grid of camera tools (flash, focus, exposure...) under the ⋮⋮ button.
+    val isMoreOpen: Boolean = false,
     val metadata: StreamMetadata = StreamMetadata(),
     val settings: StreamerSettings = StreamerSettings(),
     val links: List<LinkStatus> = DEMO_LINKS,
@@ -327,12 +348,29 @@ fun formatCallTime(totalSeconds: Int): String {
     return if (hours > 0) String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds) else String.format(Locale.US, "%02d:%02d", minutes, seconds)
 }
 
-private val ZOOM_PRESETS = listOf(1f, 2f, 3f)
+private val ZOOM_PRESETS = listOf(1f, 2f, 3f, 5f, 10f)
 private const val ZOOM_SNAP_FRACTION = 0.04f
+// Stops closer than this along the bar would print their labels over each other.
+private const val ZOOM_MIN_STOP_GAP = 0.12f
+// A lens is the ultra-wide when it sees clearly wider than the main one: ultra-wides are 0.5× to 0.65×, while
+// the small macro and depth lenses of budget phones come out near 0.92× and must not count.
+internal const val WIDE_LENS_MAX_ZOOM = 0.8f
 
-/** Stops marked on the zoom bar: the widest zoom (below 1× with an ultra-wide lens), then 1×, 2×, 3× when the camera reaches them. */
+/**
+ * Stops marked on the zoom bar: the widest zoom (below 1× with an ultra-wide lens), then 1×, 2×, 3×, 5×, 10×
+ * as far as the camera reaches. A stop too close to the one before it is left out.
+ */
 fun zoomStops(minZoom: Float, maxZoom: Float): List<Float> =
-    listOf(minZoom) + ZOOM_PRESETS.filter { it > minZoom + 0.05f && it <= maxZoom }
+    ZOOM_PRESETS.filter { it > minZoom + 0.05f && it <= maxZoom }.fold(listOf(minZoom)) { stops, preset ->
+        if (zoomFraction(preset, minZoom, maxZoom) - zoomFraction(stops.last(), minZoom, maxZoom) < ZOOM_MIN_STOP_GAP) stops else stops + preset
+    }
+
+/**
+ * How wide the widest other lens sees next to the main one, as a zoom (about 0.5 for an ultra-wide), or null
+ * when no lens is wider. Each value is a lens's focal length divided by its sensor's diagonal.
+ */
+fun widestLensZoom(mainFocalPerSensor: Float, otherFocalsPerSensor: List<Float>): Float? =
+    otherFocalsPerSensor.map { it / mainFocalPerSensor }.filter { it < WIDE_LENS_MAX_ZOOM }.minOrNull()
 
 /** Where a zoom sits along the bar, 0 to 1, on a log scale so 1× to 2× gets as much room as 2× to 4×. */
 fun zoomFraction(zoom: Float, minZoom: Float, maxZoom: Float): Float =
@@ -343,6 +381,33 @@ fun zoomAtFraction(fraction: Float, minZoom: Float, maxZoom: Float): Float {
     val clamped = fraction.coerceIn(0f, 1f)
     return zoomStops(minZoom, maxZoom).firstOrNull { abs(zoomFraction(it, minZoom, maxZoom) - clamped) < ZOOM_SNAP_FRACTION }
         ?: (minZoom * (maxZoom / minZoom).pow(clamped))
+}
+
+/** The stop the zoom pill highlights: the last one at or below [zoom], so 1× stays lit until 2×. */
+fun activeZoomStop(stops: List<Float>, zoom: Float): Float = stops.lastOrNull { it <= zoom + 0.05f } ?: stops.first()
+
+/** A stop on the zoom pill without the ×, as the phone's camera shows it: .5, 2, 3. */
+fun formatZoomStop(zoom: Float): String = formatZoom(zoom).removeSuffix("×").removePrefix("0")
+
+/** Sizes in the stream settings panel, in the order of [VideoFormat]: 1080p, 1080i, 720p, 576i, 480i. */
+val VIDEO_SIZES: List<String> = VideoFormat.entries.map { it.label }.distinct()
+
+/** The frame rates the stream settings panel offers for [size]. */
+fun formatsOfSize(size: String): List<VideoFormat> = VideoFormat.entries.filter { it.label == size }
+
+/** The same frame rate in [size], or that size's first rate when it has no such rate (1080i has no 30). */
+fun VideoFormat.withSize(size: String): VideoFormat =
+    formatsOfSize(size).let { formats -> formats.firstOrNull { it.rateText == rateText } ?: formats.first() }
+
+/** The line under the stream settings: "Full HD, 30 fps", or why an interlaced format isn't used yet. */
+fun VideoFormat.description(): String {
+    val resolution = when (captureHeight) {
+        1080 -> "Full HD"
+        720 -> "HD"
+        else -> "SD"
+    }
+    val rate = if (captureFps == null) "auto frame rate" else "$rateText fps"
+    return if (isNative) "$resolution, $rate" else "$resolution interlaced, $rate. Not active yet: the camera records progressive video."
 }
 
 /** 1×, 2× for whole values, 0.6× or 1.4× otherwise. */

@@ -54,7 +54,9 @@ fun CloudReelHeader(
     showBackButton: Boolean = false,
     onBackClick: () -> Unit = {},
     showSignOut: Boolean = false,
-    onSignOutClick: () -> Unit = {}
+    onSignOutClick: () -> Unit = {},
+    // Home shows the big stacked logo in its body instead.
+    showLogo: Boolean = true
 ) {
     val themeController = LocalThemeController.current
     val isDark = themeController.isDark
@@ -85,10 +87,12 @@ fun CloudReelHeader(
             }
 
             // Top-left CloudReel Official Logo
-            CloudReelLogo(
-                height = 28.dp,
-                showWordmark = true
-            )
+            if (showLogo) {
+                CloudReelLogo(
+                    height = 28.dp,
+                    showWordmark = true
+                )
+            }
         }
 
         // Top-right actions: theme toggle + optional sign out

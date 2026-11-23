@@ -608,7 +608,7 @@ fun ActiveSessionScreen(
             title = { Text("Live Session Settings", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("• Session Code: ${sessionCode.ifBlank { "CR-84920" }}", fontSize = 13.sp)
+                    Text("• Session Code: ${sessionCode.ifBlank { MeetingCode.EXAMPLE }}", fontSize = 13.sp)
                     Text("• Video Profile: 1080p60 FHD (SRT Protocol)", fontSize = 13.sp)
                     Text("• Audio Codec: Opus 48kHz Stereo", fontSize = 13.sp)
                     Text("• Network Bonding: Multi-SIM Cellular Active", fontSize = 13.sp)

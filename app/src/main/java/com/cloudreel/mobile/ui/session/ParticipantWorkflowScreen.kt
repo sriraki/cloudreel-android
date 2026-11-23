@@ -139,7 +139,7 @@ fun ParticipantWorkflowScreen(
                 )
 
                 Text(
-                    text = "Room: ${sessionCode.ifBlank { "CR-84920" }} • Real-time Bonded Audio/Video",
+                    text = "Room: ${sessionCode.ifBlank { MeetingCode.EXAMPLE }} • Real-time Bonded Audio/Video",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

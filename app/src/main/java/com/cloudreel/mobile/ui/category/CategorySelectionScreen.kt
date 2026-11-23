@@ -1,36 +1,49 @@
 package com.cloudreel.mobile.ui.category
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import android.content.Context
+import android.net.Network
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,39 +51,39 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cloudreel.mobile.R
 import com.cloudreel.mobile.theme.CRBrandGradient
-import com.cloudreel.mobile.theme.CRIndigo
-import com.cloudreel.mobile.theme.CRPurple
+import com.cloudreel.mobile.theme.CRMagenta
+import com.cloudreel.mobile.theme.CRViolet
 import com.cloudreel.mobile.theme.ErrorRed
-import com.cloudreel.mobile.theme.SuccessGreen
+import com.cloudreel.mobile.theme.LocalThemeController
+import com.cloudreel.mobile.theme.forTheme
 import com.cloudreel.mobile.ui.components.CloudReelHeader
 import com.cloudreel.mobile.ui.components.SignOutDialog
-import com.cloudreel.mobile.ui.components.ListDivider
-import com.cloudreel.mobile.ui.components.ListGroup
-import com.cloudreel.mobile.ui.components.ListRow
-import com.cloudreel.mobile.ui.components.ListSectionTitle
 import com.cloudreel.mobile.ui.home.HomeViewModel
-import com.cloudreel.mobile.ui.home.NetworkBondingState
-import kotlin.math.roundToInt
+
+private val LiveGradient = Brush.linearGradient(listOf(ErrorRed, CRMagenta))
 
 /**
- * Home: one front door for each kind of user (viewers join a channel's debate, reporters go live),
- * then one-tap rows for hosting and sharing mobile data.
+ * Home: the stacked CloudReel logo and one line of text, then two compact sections. Studio (join or host a
+ * meeting) and CloudReel Go (go live or share mobile data), each with one filled main button over an outlined one. Everything sits centred with plenty of space around it, and scrolls on a short screen.
  */
 @Composable
 fun CategorySelectionScreen(
@@ -83,49 +96,74 @@ fun CategorySelectionScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var isSignOutOpen by remember { mutableStateOf(false) }
+    // The logo and sections fade and slide in once when the screen opens.
+    val entrance = remember { MutableTransitionState(false).apply { targetState = true } }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Header with CloudReel logo top-left, theme toggle and optional sign out top-right
+    // Soft colour blobs with faint broadcast icons fill the screen behind everything, in light and dark.
+    HomeBackdrop(isDark = LocalThemeController.current.isDark)
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Only the theme toggle (and sign out once signed in) at the top right; the logo lives in the body.
         CloudReelHeader(
             showSignOut = uiState.user != null,
-            onSignOutClick = { isSignOutOpen = true }
+            onSignOutClick = { isSignOutOpen = true },
+            showLogo = false
         )
 
-        // Four items fit one screen, so the page doesn't scroll: the Report live photo takes whatever height is left.
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-                .navigationBarsPadding()
-                .padding(top = 8.dp, bottom = 12.dp)
-        ) {
-            JoinDebateCard(onClick = onJoinWithCode)
-            Spacer(modifier = Modifier.height(12.dp))
-            ReportLiveCard(bondingState = uiState.bondingState, onGoLive = onGoLive, modifier = Modifier.weight(1f))
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                EnteringSection(entrance, delayMillis = 0) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        StackedLogo()
+                        Spacer(Modifier.height(28.dp))
+                        Text(
+                            text = "What would you like to do?",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
 
-            ListSectionTitle("More ways to take part")
-            ListGroup {
-                ListRow(
-                    title = stringResource(R.string.start_as_host_title),
-                    supporting = stringResource(R.string.start_as_host_subtitle),
-                    icon = Icons.Default.Podcasts,
-                    accentColor = CRPurple,
-                    onClick = onHostDebate
-                )
-                ListDivider()
-                ListRow(
-                    title = stringResource(R.string.relay_title),
-                    supporting = stringResource(R.string.relay_description),
-                    icon = Icons.Default.CellTower,
-                    accentColor = CRIndigo,
-                    onClick = onRelay
-                )
+                Spacer(Modifier.height(40.dp))
+
+                EnteringSection(entrance, delayMillis = 80) {
+                    HomeSection(title = "Studio", caption = "Join or start a meeting", icon = Icons.Default.Groups, badge = CRBrandGradient, tint = CRViolet) {
+                        HomeButton("Join meeting", Icons.Default.Groups, background = CRBrandGradient, onClick = onJoinWithCode)
+                        OutlinedHomeButton(stringResource(R.string.start_as_host_title), Icons.Default.Podcasts, tint = CRViolet, onClick = onHostDebate)
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+
+                EnteringSection(entrance, delayMillis = 160) {
+                    HomeSection(
+                        title = "CloudReel Go",
+                        caption = "Go live from anywhere",
+                        icon = Icons.Default.Sensors,
+                        badge = LiveGradient,
+                        tint = ErrorRed
+                    ) {
+                        HomeButton("Stream live", Icons.Default.Videocam, background = SolidColor(ErrorRed), onClick = onGoLive)
+                        OutlinedHomeButton(stringResource(R.string.relay_title), Icons.Default.CellTower, tint = ErrorRed, onClick = onRelay)
+                    }
+                }
             }
         }
+    }
     }
 
     if (isSignOutOpen) {
@@ -140,148 +178,101 @@ fun CategorySelectionScreen(
     }
 }
 
-/** For viewers: the brand card with the faces of a live debate and one obvious button. */
+/** The CloudReel mark over the wordmark, as in CR_stacked.svg: the mark keeps its gradient, the word follows the theme. */
 @Composable
-private fun JoinDebateCard(onClick: () -> Unit) {
+private fun StackedLogo() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "CloudReel" }
+    ) {
+        Image(painterResource(R.drawable.cloudreel_mark), contentDescription = null, modifier = Modifier.width(92.dp))
+        Spacer(Modifier.height(14.dp))
+        Image(
+            painterResource(R.drawable.cloudreel_wordmark),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
+            modifier = Modifier.width(150.dp)
+        )
+    }
+}
+
+@Composable
+private fun EnteringSection(entrance: MutableTransitionState<Boolean>, delayMillis: Int, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visibleState = entrance,
+        enter = fadeIn(tween(300, delayMillis)) + slideInVertically(tween(300, delayMillis)) { height -> height / 8 }
+    ) { content() }
+}
+
+/** A softly tinted panel: a small icon, the title and a one-line caption, then the section's two full-width buttons. */
+@Composable
+private fun HomeSection(
+    title: String,
+    caption: String,
+    icon: ImageVector,
+    badge: Brush,
+    tint: Color,
+    buttons: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(CRBrandGradient)
-            .clickable(interactionSource = null, indication = ripple(color = Color.White), onClick = onClick)
-            .padding(16.dp)
+            .clip(shape)
+            // Mostly solid, so the background pattern never shows behind the text and buttons.
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.88f))
+            .background(tint.copy(alpha = 0.06f))
+            .border(1.dp, tint.copy(alpha = 0.14f), shape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AvatarStack(listOf(R.drawable.category_host, R.drawable.category_guest_1, R.drawable.category_guest_2))
-            Spacer(modifier = Modifier.weight(1f))
-            LivePill(background = Color.Black.copy(alpha = 0.25f))
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text("Join a debate", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            "Enter your channel's code and take part live.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.9f)
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Button(
-            onClick = onClick,
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = CRPurple)
-        ) {
-            Text("Enter code", fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-/** For reporters: a field shot, whether the bonded network is ready, and a red Go live button like the camera's. */
-@Composable
-private fun ReportLiveCard(bondingState: NetworkBondingState, onGoLive: () -> Unit, modifier: Modifier = Modifier) {
-    val isNetworkReady = bondingState.wifiConnected || bondingState.cellular5GConnected
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(interactionSource = null, indication = ripple(color = Color.White), onClick = onGoLive)
-    ) {
-        Image(
-            painter = painterResource(R.drawable.category_broadcast),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize()
-        )
-        // Dark fade from the left so the text reads over the photo.
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.75f to Color.Transparent))
-        )
-        // Network state sits in the top corner, so it never adds a row to the card.
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(12.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.Black.copy(alpha = 0.45f))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(if (isNetworkReady) SuccessGreen else Color.White.copy(alpha = 0.5f)))
-            Text(
-                text = if (isNetworkReady) "Network ready · ${bondingState.bondedSpeedMbps.roundToInt()} Mbps" else "Checking network…",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-        // Text stays on the left so the reporter's face on the right stays visible.
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth(0.66f)
-                .padding(16.dp)
-        ) {
-            Text("Report live", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                "Stream live from anywhere.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.9f)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(
-                onClick = onGoLive,
-                colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = Color.White)
-            ) {
-                Icon(Icons.Default.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Go live", fontWeight = FontWeight.SemiBold)
+            Box(Modifier.size(32.dp).clip(CircleShape).background(badge), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = buttons)
     }
 }
 
-/** Overlapping round photos, like the participants already in a session. */
+/** The section's main action: filled, white text. */
 @Composable
-private fun AvatarStack(photos: List<Int>) {
-    Row {
-        photos.forEachIndexed { index, photo ->
-            Image(
-                painter = painterResource(photo),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .offset(x = (-12).dp * index)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .border(2.dp, Color.White, CircleShape)
-            )
-        }
-    }
+private fun HomeButton(text: String, icon: ImageVector, background: Brush, onClick: () -> Unit) {
+    PillButton(text, icon, contentColor = Color.White, onClick = onClick, modifier = Modifier.background(background))
 }
 
-/** LIVE label with a slowly pulsing red dot. */
+/** The section's second action: outlined in the section colour. */
 @Composable
-private fun LivePill(background: Color) {
-    val dotAlpha by rememberInfiniteTransition(label = "liveDot").animateFloat(
-        initialValue = 1f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "liveDotAlpha"
-    )
+private fun OutlinedHomeButton(text: String, icon: ImageVector, tint: Color, onClick: () -> Unit) {
+    val color = tint.forTheme()
+    PillButton(text, icon, contentColor = color, onClick = onClick, modifier = Modifier.border(1.dp, color.copy(alpha = 0.6f), CircleShape))
+}
+
+/** Full-width pill that shrinks a little while pressed. [modifier] brings its fill or outline. */
+@Composable
+private fun PillButton(text: String, icon: ImageVector, contentColor: Color, onClick: () -> Unit, modifier: Modifier) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (isPressed) 0.97f else 1f, label = "homeButtonScale")
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(background)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .scale(pressScale)
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(CircleShape)
+            .then(modifier)
+            .clickable(interactionSource = interactionSource, indication = ripple(color = contentColor), role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.Center
     ) {
-        Box(Modifier.size(7.dp).alpha(dotAlpha).clip(CircleShape).background(ErrorRed))
-        Text("LIVE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White)
+        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = contentColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

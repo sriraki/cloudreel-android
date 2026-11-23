@@ -81,6 +81,14 @@ class SessionManager(context: Context) {
         return prefs.getString(KEY_SESSION_TOKEN, null)
     }
 
+    /** Meetings opened from Join meeting or Start as Host (mode "participant" or "host"), newest first. */
+    fun recentMeetings(mode: String): List<String> =
+        prefs.getString(KEY_RECENT_MEETINGS + mode, null)?.split("\n").orEmpty()
+
+    fun addRecentMeeting(mode: String, code: String) {
+        prefs.edit().putString(KEY_RECENT_MEETINGS + mode, withRecentMeeting(recentMeetings(mode), code).joinToString("\n")).apply()
+    }
+
     fun clearSession() {
         prefs.edit().clear().apply()
         _isAuthenticated.value = false
@@ -94,7 +102,12 @@ class SessionManager(context: Context) {
         private const val KEY_USERNAME = "pcr_username"
         private const val KEY_LOGIN_TIME = "pcr_login_timestamp"
         private const val KEY_TENANTS = "pcr_tenants"
+        private const val KEY_RECENT_MEETINGS = "pcr_recent_meetings_"
 
         private const val SESSION_VALIDITY_MS = 30L * 24 * 60 * 60 * 1000 // 30 days
     }
 }
+
+/** Puts [code] first, drops an older copy of it (any letter case) and keeps the newest three. */
+fun withRecentMeeting(recent: List<String>, code: String): List<String> =
+    (listOf(code) + recent.filterNot { it.equals(code, ignoreCase = true) }).take(3)

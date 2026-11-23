@@ -80,8 +80,8 @@ fun GradientButton(
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier
-                            .size(20.dp)
                             .padding(end = 8.dp)
+                            .size(20.dp)
                     )
                 }
 
@@ -99,8 +99,8 @@ fun GradientButton(
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier
-                            .size(22.dp)
                             .padding(start = 6.dp)
+                            .size(22.dp)
                     )
                 }
             }

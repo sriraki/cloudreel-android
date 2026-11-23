@@ -2,13 +2,16 @@ package com.cloudreel.mobile.ui.streamer
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
 import android.util.Range
 import android.view.Surface
 import androidx.camera.camera2.interop.Camera2CameraControl
+import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.Preview
@@ -27,6 +30,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.math.hypot
 
 /** Thin wrapper over CameraX: one preview, one video recorder, and the manual controls. */
 @OptIn(ExperimentalCamera2Interop::class, ExperimentalPersistentRecording::class)
@@ -40,15 +44,22 @@ class CameraSession(private val context: Context) {
     private var captureFrameRate: Int? = null
     private var recording: Recording? = null
     private var camera: Camera? = null
+    // Zoom of the main lens; flagship phones that join their lenses into one camera already reach below 1× here.
+    private var mainZoomRange = 1f..1f
+    // Phones that list the ultra-wide as its own camera: how wide it sees next to the main lens (about 0.5), else null.
+    private var wideLensZoom: Float? = null
+    private var isOnWideLens = false
 
     val hasFlashUnit: Boolean
         get() = camera?.cameraInfo?.hasFlashUnit() == true
 
-    val maxZoomRatio: Float
-        get() = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
+    /** Zoom the screen offers across the lenses: from the ultra-wide (when there is one) to the main lens's longest zoom. */
+    val zoomRange: ClosedFloatingPointRange<Float>
+        get() = (wideLensZoom ?: mainZoomRange.start)..mainZoomRange.endInclusive
 
-    val minZoomRatio: Float
-        get() = camera?.cameraInfo?.zoomState?.value?.minZoomRatio ?: 1f
+    /** Zooms below 1× need the separate ultra-wide camera, so the screen rebinds to it. */
+    val hasSeparateWideLens: Boolean
+        get() = wideLensZoom != null
 
     val exposureRange: IntRange
         get() = camera?.cameraInfo?.exposureState?.exposureCompensationRange
@@ -59,6 +70,7 @@ class CameraSession(private val context: Context) {
         previewView: PreviewView,
         isFrontCamera: Boolean,
         format: VideoFormat,
+        useWideLens: Boolean,
         onBound: () -> Unit,
         onMessage: (String) -> Unit
     ) {
@@ -68,11 +80,18 @@ class CameraSession(private val context: Context) {
                 val provider = providerFuture.get()
                 cameraProvider = provider
 
-                val selector = if (isFrontCamera) {
+                val mainSelector = if (isFrontCamera) {
                     CameraSelector.DEFAULT_FRONT_CAMERA
                 } else {
                     CameraSelector.DEFAULT_BACK_CAMERA
                 }
+                val mainInfo = provider.getCameraInfo(mainSelector)
+                // Read before binding: CameraX fills the zoom state from the camera's characteristics.
+                mainZoomRange = mainInfo.zoomState.value?.let { it.minZoomRatio..it.maxZoomRatio } ?: (1f..1f)
+                val wideLens = if (mainZoomRange.start < WIDE_LENS_MAX_ZOOM) null else findWideLens(provider, mainInfo)
+                wideLensZoom = wideLens?.second
+                val selector = wideLens?.takeIf { useWideLens }?.first?.cameraSelector ?: mainSelector
+                isOnWideLens = selector != mainSelector
                 val quality = when (format.captureHeight) {
                     1080 -> Quality.FHD
                     720 -> Quality.HD
@@ -129,8 +148,11 @@ class CameraSession(private val context: Context) {
         camera?.cameraControl?.enableTorch(isOn)
     }
 
+    /** [ratio] is measured against the main lens; on the ultra-wide, 0.5× is that lens's own 1×. */
     fun setZoomRatio(ratio: Float) {
-        camera?.cameraControl?.setZoomRatio(ratio.coerceIn(minZoomRatio, maxZoomRatio))
+        val zoomState = camera?.cameraInfo?.zoomState?.value ?: return
+        val lensRatio = wideLensZoom?.takeIf { isOnWideLens }?.let { ratio / it } ?: ratio
+        camera?.cameraControl?.setZoomRatio(lensRatio.coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio))
     }
 
     fun setExposureIndex(index: Int) {
@@ -184,5 +206,25 @@ class CameraSession(private val context: Context) {
 
     fun setMuted(isMuted: Boolean) {
         recording?.mute(isMuted)
+    }
+
+    /** The other camera facing the same way that sees the widest, with its zoom next to [main]; null when none is wider. */
+    private fun findWideLens(provider: ProcessCameraProvider, main: CameraInfo): Pair<CameraInfo, Float>? {
+        val mainFocal = main.focalPerSensor() ?: return null
+        val widest = provider.availableCameraInfos
+            .filter { it.lensFacing == main.lensFacing }
+            .mapNotNull { info -> info.focalPerSensor()?.let { info to it } }
+            .minByOrNull { it.second } ?: return null
+        val zoom = widestLensZoom(mainFocal, listOf(widest.second)) ?: return null
+        return widest.first to zoom
+    }
+
+    /** Shortest focal length over the sensor diagonal: the smaller, the wider the lens sees. */
+    private fun CameraInfo.focalPerSensor(): Float? {
+        val characteristics = Camera2CameraInfo.from(this)
+        val focalLength = characteristics.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull()
+        val sensorSize = characteristics.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+        if (focalLength == null || sensorSize == null) return null
+        return focalLength / hypot(sensorSize.width, sensorSize.height)
     }
 }

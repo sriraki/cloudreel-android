@@ -161,7 +161,7 @@ fun HostWorkflowScreen(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = sessionCode.ifBlank { "CR-84920" },
+                                    text = sessionCode.ifBlank { MeetingCode.EXAMPLE },
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = CRPurple,
@@ -174,7 +174,7 @@ fun HostWorkflowScreen(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(CRBrandGradient)
                                     .clickable {
-                                        clipboardManager.setText(AnnotatedString(sessionCode.ifBlank { "CR-84920" }))
+                                        clipboardManager.setText(AnnotatedString(sessionCode.ifBlank { MeetingCode.EXAMPLE }))
                                         Toast.makeText(context, "Session code copied to clipboard", Toast.LENGTH_SHORT).show()
                                     }
                                     .padding(horizontal = 14.dp, vertical = 10.dp)

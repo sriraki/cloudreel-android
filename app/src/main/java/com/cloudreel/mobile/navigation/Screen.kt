@@ -18,12 +18,10 @@ sealed class Screen(val route: String) {
     }
     object Login : Screen("login")
     object SignUp : Screen("signup")
-    object Streamer : Screen("streamer?role={role}&code={code}&live={live}") {
-        /** [isGoingLive]: the reporter tapped Go live on the setup page, so the camera starts the broadcast. */
-        fun createRoute(role: StreamerRole = StreamerRole.REPORTER, code: String = "", isGoingLive: Boolean = false) =
-            "streamer?role=${role.name}&code=${Uri.encode(code)}&live=$isGoingLive"
+    object Streamer : Screen("streamer?role={role}&code={code}") {
+        fun createRoute(role: StreamerRole = StreamerRole.REPORTER, code: String = "") =
+            "streamer?role=${role.name}&code=${Uri.encode(code)}"
     }
-    object GoLiveSetup : Screen("go_live_setup")
     object WaitingLobby : Screen("waiting_lobby?code={code}") {
         fun createRoute(code: String) = "waiting_lobby?code=${Uri.encode(code)}"
     }

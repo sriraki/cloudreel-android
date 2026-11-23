@@ -43,7 +43,8 @@ internal data class SavedSettings(
  */
 class StreamerViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val _uiState = MutableStateFlow(StreamerUiState())
+    // Each visit to the camera gets its own view model, so a fresh relay code; it stays through going live and stopping.
+    private val _uiState = MutableStateFlow(StreamerUiState(relayCode = generateRelayCode()))
     val uiState: StateFlow<StreamerUiState> = _uiState.asStateFlow()
 
     // Download/CloudReel on the phone, where Files and Gallery show it and it survives an uninstall.
@@ -57,6 +58,8 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
 
     // Clips recorded before the folders existed; they stay listed under Recordings.
     private val legacyRecordingsDir: File? = application.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+    // Broadcasts saved before "Report live" was renamed "Stream live"; they stay listed under Stream live.
+    private val legacyStreamLiveDir = File(recordingsRoot, "Report live")
 
     private fun recordingsDir(folder: RecordingFolder) = File(recordingsRoot, folder.label).apply { mkdirs() }
 
@@ -85,8 +88,8 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
 
     // ── Saved settings ────────────────────────────────────────────────────────
 
-    /** Reloads what Settings or the Go live setup page saved, e.g. when coming back to setup from the camera. */
-    fun restoreSettings() {
+    /** Loads what the camera and Settings saved last time. */
+    private fun restoreSettings() {
         val saved = settingsPrefs.getString(KEY_SETTINGS, null)
             ?.let { json -> runCatching { gson.fromJson(json, SavedSettings::class.java) }.getOrNull() }
             ?: return
@@ -125,7 +128,7 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
     // ── Live (simulated) ──────────────────────────────────────────────────────
 
     fun startLive() {
-        _uiState.update { it.copy(phase = StreamPhase.CONNECTING, elapsedSeconds = 0, relayCode = generateRelayCode()) }
+        _uiState.update { it.copy(phase = StreamPhase.CONNECTING, elapsedSeconds = 0) }
         viewModelScope.launch {
             delay(CONNECT_DELAY_MS)
             if (_uiState.value.phase == StreamPhase.CONNECTING) {
@@ -136,9 +139,6 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun newRelayCode() = _uiState.update { it.copy(relayCode = generateRelayCode()) }
-
-    // shortcut: adds to the demo quota; the plan's remaining minutes should come from the backend.
-    fun addOneHour() = _uiState.update { it.copy(timeLeftSeconds = it.timeLeftSeconds + 3600) }
 
     fun stopSession() {
         tickerJob?.cancel()
@@ -157,9 +157,7 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
                 isHostSession = true,
                 sessionCode = sessionCode,
                 callStartedAtMillis = System.currentTimeMillis(),
-                isFrontCamera = true,
-                guests = SAMPLE_GUESTS,
-                waitingGuests = SAMPLE_WAITING_GUESTS
+                isFrontCamera = true
             )
         }
     }
@@ -196,6 +194,19 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
         val token = (1000..9999).random()
         val url = "https://cloudreel.app/join/${Uri.encode(code)}?guest=$token"
         state.copy(invites = listOf(InviteLink(guestName, quality, isJoiningDirectly, url)) + state.invites)
+    }
+
+    // shortcut: with no session server, the invited guest arrives a few seconds after the link is sent; drop once guests really join.
+    fun inviteSent(invite: InviteLink) {
+        viewModelScope.launch {
+            delay(INVITE_ARRIVAL_MILLIS)
+            _uiState.update { state ->
+                val everyone = state.guests + state.waitingGuests
+                if (!state.isHostSession || everyone.any { it.name == invite.guestName }) return@update state
+                val guest = Guest(id = (everyone.maxOfOrNull { it.id } ?: 0) + 1, name = invite.guestName)
+                if (invite.isJoiningDirectly) state.copy(guests = state.guests + guest) else state.copy(waitingGuests = state.waitingGuests + guest)
+            }
+        }
     }
 
     // ── Store (real recording, driven by camera events) ───────────────────────
@@ -238,7 +249,11 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
         val uploadedNames = uploadPrefs.getStringSet(KEY_UPLOADED, emptySet()).orEmpty()
         val items = RecordingFolder.entries
             .flatMap { folder ->
-                val dirs = listOfNotNull(recordingsDir(folder), legacyRecordingsDir.takeIf { folder == RecordingFolder.RECORDINGS })
+                val dirs = listOfNotNull(
+                    recordingsDir(folder),
+                    legacyRecordingsDir.takeIf { folder == RecordingFolder.RECORDINGS },
+                    legacyStreamLiveDir.takeIf { folder == RecordingFolder.STREAM_LIVE }
+                )
                 dirs.flatMap { dir -> dir.listFiles { file -> file.extension == "mp4" }.orEmpty().map { it to folder } }
             }
             .sortedByDescending { (file, _) -> file.lastModified() }

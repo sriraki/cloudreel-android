@@ -57,7 +57,7 @@ fun RecordingsScreen(
     var selectedFiles by remember { mutableStateOf(setOf<File>()) }
     var filesPendingDelete by remember { mutableStateOf<Set<File>?>(null) }
 
-    var selectedFolder by rememberSaveable { mutableStateOf(RecordingFolder.REPORT_LIVE) }
+    var selectedFolder by rememberSaveable { mutableStateOf(RecordingFolder.STREAM_LIVE) }
 
     LaunchedEffect(Unit) { viewModel.refreshRecordings() }
 

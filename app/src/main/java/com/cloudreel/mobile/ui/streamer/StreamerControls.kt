@@ -1,46 +1,19 @@
 package com.cloudreel.mobile.ui.streamer
 
 import android.media.MediaMetadataRetriever
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextAlign
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,60 +22,65 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cable
-import androidx.compose.material.icons.filled.CellTower
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Cached
-import androidx.compose.material.icons.filled.Exposure
-import androidx.compose.material.icons.filled.FlashOff
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.GridOff
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.Sell
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.WbAuto
-import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -111,12 +89,21 @@ import com.cloudreel.mobile.theme.ErrorRed
 import com.cloudreel.mobile.theme.InfoBlue
 import com.cloudreel.mobile.theme.SuccessGreen
 import com.cloudreel.mobile.theme.WarningAmber
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlin.math.abs
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.log10
 import kotlin.math.roundToInt
 
 internal val OverlayColor = Color.Black.copy(alpha = 0.55f)
+// Panels dropped over the video (stream settings, More), a touch more solid than the small buttons.
+internal val PanelColor = Color(0xFF15181F).copy(alpha = 0.88f)
+// The camera's "selected" colour, as in the phone's own camera app: reads clearly over any picture.
+internal val CameraYellow = Color(0xFFFFC83D)
+// Overlay text keeps the font's own line height; the theme's body style would give 10sp text a 24sp line.
+// The soft shadow keeps white text readable over a bright picture.
+internal val OverlayTextStyle = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 6f))
 
 enum class StreamerTool { EXPOSURE, WHITE_BALANCE, ZOOM }
 
@@ -130,337 +117,388 @@ class StreamerActions(
     val onOpenRecordings: () -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenMetadata: () -> Unit,
-    val onToggleFormats: () -> Unit,
+    val onToggleStreamSettings: () -> Unit,
     val onSelectFormat: (VideoFormat) -> Unit,
     val onSelectTool: (StreamerTool) -> Unit,
     val onUpdate: ((StreamerUiState) -> StreamerUiState) -> Unit,
-    val onOpenDetails: () -> Unit
+    val onOpenRelay: () -> Unit,
+    // null picks the front camera.
+    val onSelectCamera: (lens: BackLens?) -> Unit,
+    val onSelectMic: (deviceId: Int?) -> Unit,
+    val onToggleMeetingAudio: () -> Unit,
+    val onStartTour: () -> Unit
 )
 
 private val OVERLAY_TOUCH_SIZE = 48.dp
 private val OVERLAY_CIRCLE_SIZE = 40.dp
-private val RAIL_GAP = 4.dp
-// Portrait right rail: rotate, tools, zoom.
-private const val RIGHT_RAIL_ICON_COUNT = 3
+private val SHUTTER_SIDE_SIZE = 52.dp
 // Landscape: room kept on the right for the shutter column.
 private val SHUTTER_COLUMN_SPACE = 100.dp
+private val TOP_BAR_HEIGHT = 56.dp
+// Zoom that counts as "has an ultra-wide": clearly below 1×, as the lens switch in the camera screen uses.
+private const val ULTRA_WIDE_MARGIN = 0.02f
+// Landscape: the zoom pill standing just left of the shutter column.
+private val ZOOM_COLUMN_SPACE = 64.dp
+// Landscape: the flat level meter, as tall as the network card's icon row.
+private val FLAT_METER_HEIGHT = 14.dp
+// 36 ticks and 35 gaps of 1.5dp each.
+private val FLAT_METER_WIDTH = 106.5.dp
+// Landscape: room kept at the bottom for the level and network strip.
+private val LANDSCAPE_STRIP_SPACE = 48.dp
 
-/** All on-screen controls drawn above the camera preview, for portrait and landscape. */
+/**
+ * Everything drawn over the camera preview, laid out like the phone's camera app: plain text on a soft scrim at
+ * the top, and at the bottom the zoom pill between mic and More, then the shutter row. Panels open over the video.
+ */
 @Composable
 fun StreamerControls(
     state: StreamerUiState,
     isLandscape: Boolean,
-    isFormatPickerOpen: Boolean,
+    isStreamSettingsOpen: Boolean,
     selectedTool: StreamerTool?,
     exposureRange: IntRange,
     zoomRange: ClosedFloatingPointRange<Float>,
+    micInputs: List<MicInput>,
+    // The phone's own auto-rotate is on: the screen already follows the phone, so the Rotate button steps aside.
+    isSystemAutoRotate: Boolean,
     actions: StreamerActions
 ) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .displayCutoutPadding()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(12.dp)
-    ) {
-        val isZoomOpen = selectedTool == StreamerTool.ZOOM
-        // Zoom ends the right-hand group in both orientations, nearest a right-handed thumb.
-        val zoomButton = @Composable {
-            ZoomButton(state.zoomRatio, isOpen = isZoomOpen, onClick = { actions.onSelectTool(StreamerTool.ZOOM) })
+    var isQualityMenuOpen by remember { mutableStateOf(false) }
+    val isRulerOpen = selectedTool == StreamerTool.ZOOM
+    val adjustTool = selectedTool?.takeIf { it != StreamerTool.ZOOM }
+    val micButton = @Composable { buttonModifier: Modifier ->
+        OverlayIconButton(
+            modifier = buttonModifier.tourTarget(TourStep.MIC_MUTE),
+            icon = if (state.isMicMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+            description = if (state.isMicMuted) "Unmute microphone" else "Mute microphone",
+            onClick = { actions.onUpdate { it.copy(isMicMuted = !it.isMicMuted) } },
+            isActive = state.isMicMuted,
+            activeColor = ErrorRed
+        )
+    }
+    val isPanelOpen = state.isMoreOpen || adjustTool != null
+    // Details, Rotate and Settings stand above the ⋮⋮ button. The stack takes only the button's own height and
+    // grows upward, so the rows around it keep their place. It steps aside while a panel is open over that corner.
+    val toolButtons = @Composable { buttonModifier: Modifier ->
+        // Other phones add their mobile data with the relay code. Always on: before going live it explains how.
+        OverlayIconButton(Icons.Filled.QrCode2, "Add phones to your broadcast", actions.onOpenRelay, buttonModifier.tourTarget(TourStep.RELAY))
+        // Rotating or leaving for Settings would cut a running stream or file, so both wait until idle.
+        if (!isSystemAutoRotate) {
+            OverlayIconButton(Icons.Filled.ScreenRotation, "Rotate screen", actions.onToggleOrientation, buttonModifier, isEnabled = !state.isSessionActive)
         }
-
-        // ── Top: back + status on the left, format chip on the right ──────────
-        Row(
-            modifier = Modifier.align(Alignment.TopStart),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OverlayIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", actions.onBack)
-            StatusPill(state)
-        }
-        // Landscape keeps the chip clear of the shutter column on the right edge.
-        Box(modifier = Modifier.align(Alignment.TopEnd).padding(end = if (isLandscape) SHUTTER_COLUMN_SPACE else 0.dp)) {
-            FormatChip(state.videoFormat, isFormatPickerOpen, onClick = actions.onToggleFormats)
-        }
-
-        if (isLandscape) {
-            // The shutter column stands on the right edge; every other control sits along the bottom.
-            Column(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) { ShutterControls(state, actions) }
-        } else {
-            // Both rails sit in the middle of the screen: stream info on the left, camera on the right.
-            Column(
-                modifier = Modifier.align(Alignment.CenterStart),
-                verticalArrangement = Arrangement.spacedBy(RAIL_GAP)
-            ) {
-                MetadataAndMicButtons(state, actions)
-                SettingsAndDetailsButtons(state, actions)
-            }
-            Column(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                verticalArrangement = Arrangement.spacedBy(RAIL_GAP)
-            ) {
-                RotateAndToolsButtons(state, actions)
-                zoomButton()
-            }
-        }
-
-        // ── Bottom stack: exposure / white balance, tools, then meter + network and the shutter row ──
+        OverlayIconButton(Icons.Filled.Settings, "Settings", actions.onOpenSettings, buttonModifier.tourTarget(TourStep.SETTINGS), isEnabled = !state.isSessionActive)
+    }
+    val moreToggle = @Composable { buttonModifier: Modifier ->
+        OverlayIconButton(
+            Icons.Filled.GridView,
+            if (state.isMoreOpen) "Close more controls" else "More controls",
+            { actions.onUpdate { it.copy(isMoreOpen = !it.isMoreOpen) } },
+            isActive = state.isMoreOpen,
+            activeColor = CameraYellow,
+            activeIconTint = Color.Black,
+            modifier = buttonModifier.tourTarget(TourStep.MORE)
+        )
+    }
+    // Portrait: the stack takes only the ⋮⋮ button's own height and grows upward, so the rows around it keep
+    // their place. It steps aside while a panel is open over that corner.
+    val moreButton = @Composable {
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(end = if (isLandscape) SHUTTER_COLUMN_SPACE else 0.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.height(OVERLAY_TOUCH_SIZE).wrapContentHeight(Alignment.Bottom, unbounded = true),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val adjustTool = selectedTool?.takeIf { it != StreamerTool.ZOOM && state.isToolsOpen }
-            if (adjustTool != null) AdjustPanel(state, adjustTool, exposureRange, actions.onUpdate)
-            if (state.isToolsOpen) ToolsStrip(state, selectedTool, actions)
-            if (isLandscape) {
-                // Meter and network card on the left, every camera icon on the right next to the shutter column.
-                // The card lists its links in a column here, so all the icons fit on narrow phones too.
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    StereoAudioMeter(state.audioLevel)
-                    LinkStatusPill(state.links, isVertical = true, modifier = Modifier.padding(start = 8.dp))
-                    Spacer(Modifier.weight(1f))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        MetadataAndMicButtons(state, actions)
-                        RotateAndToolsButtons(state, actions)
-                        SettingsAndDetailsButtons(state, actions)
-                        zoomButton()
-                    }
-                }
-            } else {
-                // Meter in the bottom-left corner, network centred in the space beside it, so the two never touch.
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    StereoAudioMeter(state.audioLevel)
-                    Box(modifier = Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.BottomCenter) {
-                        LinkStatusPill(state.links)
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) { ShutterControls(state, actions) }
-            }
+            if (!isPanelOpen) toolButtons(Modifier)
+            moreToggle(Modifier)
         }
+    }
+    val zoomControl = @Composable {
+        ZoomControl(
+            zoomRatio = state.zoomRatio,
+            zoomRange = zoomRange,
+            isRulerOpen = isRulerOpen,
+            isVertical = isLandscape,
+            onOpenRuler = { if (!isRulerOpen) actions.onSelectTool(StreamerTool.ZOOM) },
+            onZoom = { zoom -> actions.onUpdate { it.copy(zoomRatio = zoom) } },
+            modifier = Modifier.tourTarget(TourStep.ZOOM)
+        )
+    }
+    val panels = @Composable {
+        if (adjustTool != null) AdjustPanel(state, adjustTool, exposureRange, actions.onUpdate, onClose = { actions.onSelectTool(adjustTool) })
+        if (state.isMoreOpen) MoreToolsPanel(state, selectedTool, columns = if (isLandscape) 5 else 4, actions = actions)
+    }
 
-        // The zoom bar opens from the zoom icon: straight above it in landscape, to its left in portrait.
-        if (isZoomOpen) {
-            val onZoom = { zoom: Float -> actions.onUpdate { it.copy(zoomRatio = zoom) } }
-            if (isLandscape) {
-                ZoomBar(
-                    zoomRatio = state.zoomRatio,
-                    zoomRange = zoomRange,
-                    isVertical = true,
-                    onZoom = onZoom,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(
-                            end = SHUTTER_COLUMN_SPACE - (ZOOM_BAR_THICKNESS - OVERLAY_TOUCH_SIZE) / 2,
-                            bottom = OVERLAY_TOUCH_SIZE + 8.dp
-                        )
-                )
-            } else {
-                // Zoom is the last icon of the centred right rail.
-                val railHeight = OVERLAY_TOUCH_SIZE * RIGHT_RAIL_ICON_COUNT + RAIL_GAP * (RIGHT_RAIL_ICON_COUNT - 1)
-                val zoomTop = (maxHeight - railHeight) / 2 + (OVERLAY_TOUCH_SIZE + RAIL_GAP) * (RIGHT_RAIL_ICON_COUNT - 1)
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .fillMaxWidth()
-                        .padding(
-                            top = zoomTop - (ZOOM_BAR_THICKNESS - OVERLAY_TOUCH_SIZE) / 2,
-                            start = OVERLAY_TOUCH_SIZE + 8.dp,
-                            end = OVERLAY_TOUCH_SIZE + 8.dp
-                        ),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    ZoomBar(
-                        zoomRatio = state.zoomRatio,
-                        zoomRange = zoomRange,
-                        isVertical = false,
-                        onZoom = onZoom,
-                        modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth()
+    // Every overlay text (meter, network, panels too) gets the overlay style, not the theme's tall body line height.
+    CompositionLocalProvider(LocalTextStyle provides OverlayTextStyle) { Box(modifier = Modifier.fillMaxSize()) {
+        // Soft scrims behind the top and bottom controls, so plain white text reads over a bright picture.
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(120.dp)
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent)))
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(if (isLandscape) 120.dp else 240.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))))
+        )
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .displayCutoutPadding()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(12.dp)
+        ) {
+            // ── Top: back and status on the left, "?" on the right ──
+            // The label opens the quick quality list; its last line (or a second tap while the panel is open) is the full panel.
+            val formatLabel = @Composable {
+                Box(Modifier.tourTarget(TourStep.QUALITY)) {
+                    FormatLabel(state.videoFormat, isStreamSettingsOpen || isQualityMenuOpen, onClick = {
+                        if (isStreamSettingsOpen || state.isSessionActive) actions.onToggleStreamSettings() else isQualityMenuOpen = true
+                    })
+                    QualityMenu(
+                        isOpen = isQualityMenuOpen,
+                        selected = state.videoFormat,
+                        onSelect = { format ->
+                            isQualityMenuOpen = false
+                            actions.onSelectFormat(format)
+                        },
+                        onAllSettings = {
+                            isQualityMenuOpen = false
+                            actions.onToggleStreamSettings()
+                        },
+                        onDismiss = { isQualityMenuOpen = false }
                     )
                 }
             }
-        }
-
-        // Drawn last so the list sits above the right rail; landscape keeps clear of the shutter column.
-        if (isFormatPickerOpen) {
-            FormatPicker(
-                selected = state.videoFormat,
-                onSelect = actions.onSelectFormat,
-                maxHeight = if (isLandscape) 260.dp else 380.dp,
+            // Meeting audio and the quality, camera and microphone dropdowns: under "?" in portrait. In landscape they sit
+            // at the top, ending over the zoom column so the shutter column on the right edge stays clear.
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 60.dp, end = if (isLandscape) SHUTTER_COLUMN_SPACE else 0.dp)
-            )
+                    .padding(top = if (isLandscape) 0.dp else TOP_BAR_HEIGHT, end = if (isLandscape) SHUTTER_COLUMN_SPACE else 0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (state.settings.isIfbEnabled) {
+                    MeetingAudioButton(state.isMeetingAudioOn, isLive = state.phase == StreamPhase.LIVE, actions.onToggleMeetingAudio, Modifier.tourTarget(TourStep.MEETING_AUDIO))
+                }
+                formatLabel()
+                CameraMenuButton(state, hasUltraWide = zoomRange.start < 1f - ULTRA_WIDE_MARGIN, actions.onSelectCamera, Modifier.tourTarget(TourStep.CAMERA))
+                MicMenuButton(micInputs, state.micInputId, actions.onSelectMic, Modifier.tourTarget(TourStep.MICROPHONE))
+            }
+            Row(modifier = Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
+                OverlayIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", actions.onBack, isPlain = true, iconSize = 24.dp)
+                Box(Modifier.tourTarget(TourStep.STATUS)) { StatusLabel(state) }
+                // Landscape keeps the right side free for the three control columns.
+                if (isLandscape) HelpButton(actions.onStartTour, Modifier.padding(start = 4.dp).tourTarget(TourStep.HELP))
+            }
+            if (!isLandscape) HelpButton(actions.onStartTour, Modifier.align(Alignment.TopEnd).tourTarget(TourStep.HELP))
+
+            // Portrait: the mic level stands on the left edge, where a pro camera app keeps it.
+            if (!isLandscape) StereoAudioMeter(state.audioLevel, modifier = Modifier.align(Alignment.CenterStart).tourTarget(TourStep.LEVEL_METER))
+
+            if (isLandscape) {
+                // Shutter column centred at the right edge, for the thumb, with the zoom pill standing beside it.
+                // The tools mirror it down the left edge; level and network lie in a strip at the bottom centre.
+                Column(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) { ShutterControls(state, actions) }
+                Box(modifier = Modifier.align(Alignment.CenterEnd).padding(end = SHUTTER_COLUMN_SPACE)) { zoomControl() }
+                // It fills the height between the top bar and the bottom, centred; where five buttons don't fit at full
+                // size (a 360dp-tall phone), each gives up a little of its touch area, never its circle.
+                Column(
+                    modifier = Modifier.fillMaxHeight().padding(top = TOP_BAR_HEIGHT),
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+                ) {
+                    val fittedButton = Modifier.weight(1f, fill = false)
+                    moreToggle(fittedButton)
+                    toolButtons(fittedButton)
+                    micButton(fittedButton)
+                }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = OVERLAY_TOUCH_SIZE + 8.dp, end = SHUTTER_COLUMN_SPACE + ZOOM_COLUMN_SPACE + 12.dp, bottom = LANDSCAPE_STRIP_SPACE),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) { panels() }
+            } else {
+                Column(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    panels()
+                    LinkStatusPill(state.links, Modifier.tourTarget(TourStep.NETWORK))
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        // The open ruler needs the whole width.
+                        if (!isRulerOpen) Box(Modifier.align(Alignment.CenterStart)) { micButton(Modifier) }
+                        zoomControl()
+                        if (!isRulerOpen) Box(Modifier.align(Alignment.CenterEnd)) { moreButton() }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) { ShutterControls(state, actions) }
+                }
+            }
+
+            // Drawn last so the panel sits above everything; landscape keeps clear of the shutter column.
+            if (isStreamSettingsOpen) {
+                StreamSettingsPanel(
+                    state = state,
+                    onSelectFormat = actions.onSelectFormat,
+                    onUpdate = actions.onUpdate,
+                    onClose = actions.onToggleStreamSettings,
+                    maxHeight = maxHeight - TOP_BAR_HEIGHT,
+                    modifier = if (isLandscape) {
+                        Modifier.align(Alignment.TopStart).padding(top = TOP_BAR_HEIGHT, start = OVERLAY_TOUCH_SIZE + 8.dp)
+                    } else {
+                        Modifier.align(Alignment.TopEnd).padding(top = TOP_BAR_HEIGHT)
+                    }
+                )
+            }
         }
-    }
+        // Landscape level and network strip, centred on the whole screen: the camera hole pads only one side.
+        if (isLandscape) {
+            Row(
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StereoAudioMeter(state.audioLevel, Modifier.tourTarget(TourStep.LEVEL_METER), isHorizontal = true)
+                LinkStatusPill(state.links, Modifier.tourTarget(TourStep.NETWORK))
+            }
+        }
+    } }
 }
 
 // ── Pieces ────────────────────────────────────────────────────────────────────
 
-/** Status and timer on top, latency and time left below. The format chip shows the quality. */
+/** READY in an outlined dark box. Once recording or live, the state becomes a coloured badge with the timer. */
 @Composable
-private fun StatusPill(state: StreamerUiState, modifier: Modifier = Modifier) {
+private fun StatusLabel(state: StreamerUiState) {
     val (label, color) = when (state.phase) {
-        StreamPhase.IDLE -> "READY" to Color.Gray
+        StreamPhase.IDLE -> "READY" to OverlayColor
         StreamPhase.CONNECTING -> "CONNECTING" to WarningAmber
         StreamPhase.LIVE -> "LIVE" to ErrorRed
         StreamPhase.RECORDING -> "REC" to ErrorRed
         StreamPhase.PAUSED -> "PAUSED" to WarningAmber
     }
-    val details = "${state.latencySeconds.toString().removeSuffix(".0")}s delay · ${formatTimeLeft(state.timeLeftSeconds)}"
+    val hasTimer = state.phase != StreamPhase.IDLE && state.phase != StreamPhase.CONNECTING
+    val isReady = state.phase == StreamPhase.IDLE
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(OverlayColor)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-            .semantics { contentDescription = "Status $label, $details" },
+        modifier = Modifier
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .semantics { contentDescription = "Status $label" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-        Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                if (state.phase != StreamPhase.IDLE && state.phase != StreamPhase.CONNECTING) {
-                    Text(formatTimer(state.elapsedSeconds), color = Color.White, fontSize = 13.sp)
-                }
-            }
-            Text(details, color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
-        }
+        Text(
+            if (hasTimer) "$label ${formatTimer(state.elapsedSeconds)}" else label,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(if (isReady) OverlayColor else color)
+                .then(if (isReady) Modifier.border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(6.dp)) else Modifier)
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }
 
-/** Opens the zoom bar. Shows the zoom icon at 1×, otherwise the current value. */
+/** The format as plain text, like the phone camera's "FHD / 30"; yellow while the stream settings are open. */
 @Composable
-private fun ZoomButton(zoomRatio: Float, isOpen: Boolean, onClick: () -> Unit) {
-    val valueText = formatZoom(zoomRatio)
-    OverlayCircle(description = if (isOpen) "Close zoom, $valueText" else "Zoom, $valueText", onClick = onClick, isActive = isOpen) {
-        if (abs(zoomRatio - 1f) < 0.05f) {
-            Icon(Icons.Filled.ZoomIn, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-        } else {
-            Text(valueText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+private fun FormatLabel(format: VideoFormat, isOpen: Boolean, onClick: () -> Unit) {
+    val color = if (isOpen) CameraYellow else Color.White
+    // A dark pill with a caret, like the camera and mic dropdowns, so it reads over a bright picture.
+    Row(
+        modifier = Modifier
+            .height(OVERLAY_TOUCH_SIZE)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Stream settings, video format ${format.displayName}" }
+            .padding(vertical = 4.dp, horizontal = 2.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(OverlayColor)
+            .padding(start = 10.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(format.label.uppercase(), color = color, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
+            Text(format.rateText, color = color, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
         }
+        Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
     }
 }
-
-private val ZOOM_BAR_LENGTH = 180.dp
-private val ZOOM_BAR_THICKNESS = 64.dp
-private val ZOOM_TRACK_INSET = 22.dp
-// Horizontal: track near the top, labels under it. Vertical: track on the right, labels to its left.
-private val ZOOM_TRACK_CROSS_OFFSET = 22.dp
-private val ZOOM_LABEL_WIDTH = 30.dp
-private val ZOOM_THUMB_SIZE = 32.dp
 
 /**
- * Zoom scale with its stops marked (widest, 1×, 2×, 3×). Drag or tap along it; the thumb shows the
- * current zoom and snaps to a stop when close. Vertical in landscape, widest zoom at the bottom.
+ * Three fixed slots, like the system camera: last recording | record | flip while idle,
+ * last recording (greyed) | stop | pause-resume while recording or live. A row in portrait, a column in landscape.
  */
 @Composable
-private fun ZoomBar(
-    zoomRatio: Float,
-    zoomRange: ClosedFloatingPointRange<Float>,
-    isVertical: Boolean,
-    onZoom: (Float) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val minZoom = zoomRange.start
-    val maxZoom = zoomRange.endInclusive
-    val currentOnZoom by rememberUpdatedState(onZoom)
-    val density = LocalDensity.current
-    BoxWithConstraints(
-        modifier = modifier
-            .then(if (isVertical) Modifier.width(ZOOM_BAR_THICKNESS).height(ZOOM_BAR_LENGTH) else Modifier.height(ZOOM_BAR_THICKNESS))
-            .clip(RoundedCornerShape(ZOOM_BAR_THICKNESS / 2))
-            .background(OverlayColor)
-            .semantics {
-                contentDescription = "Zoom"
-                stateDescription = formatZoom(zoomRatio)
-                progressBarRangeInfo = ProgressBarRangeInfo(zoomRatio, minZoom..maxOf(maxZoom, minZoom))
-                setProgress { target ->
-                    currentOnZoom(target.coerceIn(minZoom, maxZoom))
-                    true
-                }
-            }
-    ) {
-        val barLength = if (isVertical) maxHeight else maxWidth
-        val trackLength = barLength - ZOOM_TRACK_INSET * 2
-        // Position of a zoom along the bar, measured from the widest end (left, or bottom when vertical).
-        val alongOf = { zoom: Float -> ZOOM_TRACK_INSET + trackLength * zoomFraction(zoom, minZoom, maxZoom) }
-        // Offset of something of the given size centred on a point of the track.
-        val centredOn = { along: Dp, itemSize: Dp ->
-            if (isVertical) {
-                Modifier.offset(x = ZOOM_BAR_THICKNESS - ZOOM_TRACK_CROSS_OFFSET - itemSize / 2, y = barLength - along - itemSize / 2)
-            } else {
-                Modifier.offset(x = along - itemSize / 2, y = ZOOM_TRACK_CROSS_OFFSET - itemSize / 2)
-            }
-        }
-        val zoomAt = { position: Offset ->
-            val along = with(density) { if (isVertical) barLength.toPx() - position.y else position.x }
-            val fraction = with(density) { (along - ZOOM_TRACK_INSET.toPx()) / trackLength.toPx() }
-            zoomAtFraction(fraction, minZoom, maxZoom)
-        }
+private fun ShutterControls(state: StreamerUiState, actions: StreamerActions) {
+    // Opening Recordings leaves the camera and would end the session, so it waits until idle.
+    Box(Modifier.tourTarget(TourStep.RECORDINGS)) {
+        LastRecordingButton(state.recordings.firstOrNull(), actions.onOpenRecordings, isEnabled = !state.isSessionActive)
+    }
+    Box(Modifier.tourTarget(TourStep.RECORD)) { RecordButton(state, actions.onRecord) }
+    if (state.isSessionActive) {
+        // As in the phone's camera app, pause takes flip's place once recording starts.
+        val isPaused = state.phase == StreamPhase.PAUSED
+        OverlayIconButton(
+            icon = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+            description = if (isPaused) "Resume" else "Pause",
+            onClick = actions.onPause,
+            isEnabled = state.phase != StreamPhase.CONNECTING,
+            circleSize = SHUTTER_SIDE_SIZE,
+            iconSize = 26.dp
+        )
+    } else {
+        // Two plain arrows, like the phone's own camera app.
+        OverlayIconButton(Icons.Filled.Cached, "Switch camera", actions.onFlip, circleSize = SHUTTER_SIDE_SIZE, iconSize = 26.dp)
+    }
+}
 
+/** A white shutter with a red dot, as in the phone's camera; a red square once recording or live. */
+@Composable
+private fun RecordButton(state: StreamerUiState, onClick: () -> Unit) {
+    val label = when {
+        state.phase == StreamPhase.CONNECTING -> "Connecting"
+        state.isSessionActive -> "Stop"
+        state.mode == StreamMode.LIVE -> "Go live"
+        else -> "Record"
+    }
+    val haptics = LocalHapticFeedback.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
-                .then(
-                    if (isVertical) {
-                        Modifier.offset(x = ZOOM_BAR_THICKNESS - ZOOM_TRACK_CROSS_OFFSET - 1.dp, y = ZOOM_TRACK_INSET).size(2.dp, trackLength)
-                    } else {
-                        Modifier.offset(x = ZOOM_TRACK_INSET, y = ZOOM_TRACK_CROSS_OFFSET - 1.dp).size(trackLength, 2.dp)
-                    }
-                )
-                .background(Color.White.copy(alpha = 0.4f))
-        )
-        zoomStops(minZoom, maxZoom).forEach { stop ->
-            val along = alongOf(stop)
-            val isCurrent = abs(stop - zoomRatio) < 0.05f
-            Box(centredOn(along, 6.dp).size(6.dp).clip(CircleShape).background(Color.White))
-            Text(
-                formatZoom(stop),
-                color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.7f),
-                fontSize = 11.sp,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                modifier = if (isVertical) {
-                    Modifier.offset(x = 2.dp, y = barLength - along - 8.dp).width(ZOOM_LABEL_WIDTH)
-                } else {
-                    Modifier.offset(x = along - ZOOM_LABEL_WIDTH / 2, y = ZOOM_TRACK_CROSS_OFFSET + 18.dp).width(ZOOM_LABEL_WIDTH)
-                }
-            )
-        }
-        Box(
-            modifier = centredOn(alongOf(zoomRatio.coerceIn(minZoom, maxOf(maxZoom, minZoom))), ZOOM_THUMB_SIZE)
-                .size(ZOOM_THUMB_SIZE)
+                .size(72.dp)
                 .clip(CircleShape)
-                .background(InfoBlue),
+                .background(Color.White)
+                .clickable(role = Role.Button) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onClick()
+                }
+                .semantics { contentDescription = label },
             contentAlignment = Alignment.Center
         ) {
-            Text(formatZoom(zoomRatio), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            when {
+                state.phase == StreamPhase.CONNECTING ->
+                    CircularProgressIndicator(Modifier.size(28.dp), color = ErrorRed, strokeWidth = 3.dp)
+                state.isSessionActive ->
+                    Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(ErrorRed))
+                else ->
+                    Box(Modifier.size(30.dp).clip(CircleShape).background(ErrorRed))
+            }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(isVertical, minZoom, maxZoom, barLength) {
-                    detectTapGestures { position -> currentOnZoom(zoomAt(position)) }
-                }
-                .pointerInput(isVertical, minZoom, maxZoom, barLength) {
-                    detectDragGestures { change, _ ->
-                        change.consume()
-                        currentOnZoom(zoomAt(change.position))
-                    }
-                }
-        )
+        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, style = OverlayTextStyle, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -470,17 +508,19 @@ private const val METER_FLOOR_DB = -60f
 private const val METER_YELLOW_FROM = 8
 private const val METER_RED_FROM = 10
 private const val METER_PEAK_HOLD_MS = 1000L
+// Flat, each 5 dB block splits into 3 thin ticks (1.5dp tick, 1.5dp gap); the colour zones keep their place.
+private const val FLAT_METER_TICKS_PER_SEGMENT = 3
 
 /** Slim stereo L/R level meter with a target mark at -20 dB and a short peak hold. */
 private class MeterReading(val decibels: Float, val litSegments: Int, val peakSegments: Int)
 
 /** dBFS, lit segments and the 1 s peak hold for a level; shared by the vertical and horizontal meters. */
 @Composable
-private fun rememberMeterReading(level: Float): MeterReading {
+private fun rememberMeterReading(level: Float, segments: Int): MeterReading {
     // shortcut: CameraX reports one combined mic level, so L and R show the same value;
     // read raw PCM per channel once the live ingest pipeline exists.
     val decibels = if (level > 0f) (20f * log10(level)).coerceIn(METER_FLOOR_DB, 0f) else METER_FLOOR_DB
-    val litSegments = ((decibels - METER_FLOOR_DB) / -METER_FLOOR_DB * METER_SEGMENTS).roundToInt()
+    val litSegments = ((decibels - METER_FLOOR_DB) / -METER_FLOOR_DB * segments).roundToInt()
     val currentLitSegments by rememberUpdatedState(litSegments)
     var peakSegments by remember { mutableIntStateOf(0) }
     LaunchedEffect(litSegments) {
@@ -493,94 +533,82 @@ private fun rememberMeterReading(level: Float): MeterReading {
     return MeterReading(decibels, litSegments, peakSegments)
 }
 
-private fun meterZoneColor(index: Int) = when {
-    index >= METER_RED_FROM -> ErrorRed
-    index >= METER_YELLOW_FROM -> WarningAmber
+private fun meterZoneColor(index: Int, segments: Int) = when {
+    index >= METER_RED_FROM * segments / METER_SEGMENTS -> ErrorRed
+    index >= METER_YELLOW_FROM * segments / METER_SEGMENTS -> WarningAmber
     else -> SuccessGreen
 }
 
 @Composable
-private fun StereoAudioMeter(level: Float, modifier: Modifier = Modifier) {
-    val reading = rememberMeterReading(level)
+private fun StereoAudioMeter(level: Float, modifier: Modifier = Modifier, isHorizontal: Boolean = false) {
+    val segments = if (isHorizontal) METER_SEGMENTS * FLAT_METER_TICKS_PER_SEGMENT else METER_SEGMENTS
+    val reading = rememberMeterReading(level, segments)
     val decibels = reading.decibels
     val litSegments = reading.litSegments
     val peakSegments = reading.peakSegments
 
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(OverlayColor)
-            .padding(6.dp)
-            .semantics { contentDescription = "Audio level ${decibels.roundToInt()} dB" },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Canvas(Modifier.width(22.dp).height(64.dp)) {
+    // Upright on the portrait left edge, lying flat in the landscape bottom strip (L above R), as tall as the network card.
+    val bars = @Composable {
+        Canvas(if (isHorizontal) Modifier.width(FLAT_METER_WIDTH).height(FLAT_METER_HEIGHT) else Modifier.width(22.dp).height(64.dp)) {
             val gap = 1.5.dp.toPx()
-            val barWidth = 7.dp.toPx()
-            val segmentHeight = (size.height - gap * (METER_SEGMENTS - 1)) / METER_SEGMENTS
-            listOf(0f, size.width - barWidth).forEach { barX ->
-                for (index in 0 until METER_SEGMENTS) {
-                    val zoneColor = meterZoneColor(index)
+            val barThickness = (if (isHorizontal) 5.dp else 7.dp).toPx()
+            val barLength = if (isHorizontal) size.width else size.height
+            val barsSpan = if (isHorizontal) size.height else size.width
+            val segmentLength = (barLength - gap * (segments - 1)) / segments
+            // Upright bars fill from the bottom up, flat bars from left to right.
+            fun along(distance: Float, length: Float) = if (isHorizontal) distance else size.height - distance - length
+            listOf(0f, barsSpan - barThickness).forEach { across ->
+                for (index in 0 until segments) {
+                    val zoneColor = meterZoneColor(index, segments)
                     val isLit = index < litSegments || index == peakSegments - 1
+                    val position = along(index * (segmentLength + gap), segmentLength)
                     drawRect(
                         color = if (isLit) zoneColor else zoneColor.copy(alpha = 0.18f),
-                        topLeft = Offset(barX, size.height - (index + 1) * segmentHeight - index * gap),
-                        size = Size(barWidth, segmentHeight)
+                        topLeft = if (isHorizontal) Offset(position, across) else Offset(across, position),
+                        size = if (isHorizontal) Size(segmentLength, barThickness) else Size(barThickness, segmentLength)
                     )
                 }
             }
             // Target level mark between the two bars, where yellow starts.
-            val targetY = size.height - METER_YELLOW_FROM * (segmentHeight + gap) + gap / 2
+            val target = along(METER_YELLOW_FROM * segments / METER_SEGMENTS * (segmentLength + gap) - gap / 2, 0f)
+            val markFrom = barThickness + 2.dp.toPx()
+            val markTo = barsSpan - barThickness - 2.dp.toPx()
             drawLine(
                 color = Color.White.copy(alpha = 0.7f),
-                start = Offset(barWidth + 2.dp.toPx(), targetY),
-                end = Offset(size.width - barWidth - 2.dp.toPx(), targetY),
+                start = if (isHorizontal) Offset(target, markFrom) else Offset(markFrom, target),
+                end = if (isHorizontal) Offset(target, markTo) else Offset(markTo, target),
                 strokeWidth = 1.5.dp.toPx()
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("L", color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text("R", color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+    }
+    val label = @Composable { channel: String ->
+        Text(
+            channel,
+            // Flat, each letter centres on its own half of the bars; the font's empty padding may spill over.
+            modifier = if (isHorizontal) Modifier.height(FLAT_METER_HEIGHT / 2).wrapContentHeight(unbounded = true) else Modifier,
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = if (isHorizontal) 8.sp else 9.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+    // Flat, it takes the network card's shape and padding so the two read as one strip.
+    val meterModifier = modifier
+        .clip(RoundedCornerShape(if (isHorizontal) 20.dp else 10.dp))
+        .background(OverlayColor)
+        .padding(horizontal = if (isHorizontal) 10.dp else 6.dp, vertical = if (isHorizontal) 5.dp else 6.dp)
+        .semantics { contentDescription = "Audio level ${decibels.roundToInt()} dB" }
+
+    if (isHorizontal) {
+        Row(modifier = meterModifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column { label("L"); label("R") }
+            bars()
+        }
+    } else {
+        Column(modifier = meterModifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            bars()
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { label("L"); label("R") }
         }
     }
-}
-
-/**
- * Three fixed slots, like the system camera: last recording | record | flip while idle,
- * last recording (greyed) | stop | pause-resume while recording or live. A row in portrait, a column in landscape.
- */
-@Composable
-private fun ShutterControls(state: StreamerUiState, actions: StreamerActions) {
-    // Opening Recordings leaves the camera and would end the session, so it waits until idle.
-    LastRecordingButton(state.recordings.firstOrNull(), actions.onOpenRecordings, isEnabled = !state.isSessionActive)
-    RecordButton(state, actions.onRecord)
-    if (state.isSessionActive) {
-        // As in the phone's camera app, pause takes flip's place once recording starts.
-        val isPaused = state.phase == StreamPhase.PAUSED
-        OverlayIconButton(
-            icon = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-            description = if (isPaused) "Resume" else "Pause",
-            onClick = actions.onPause,
-            isEnabled = state.phase != StreamPhase.CONNECTING
-        )
-    } else {
-        // Two plain arrows, like the phone's own camera app.
-        OverlayIconButton(Icons.Filled.Cached, "Switch camera", actions.onFlip)
-    }
-}
-
-/** Metadata tag and mic mute. */
-@Composable
-private fun MetadataAndMicButtons(state: StreamerUiState, actions: StreamerActions) {
-    OverlayIconButton(Icons.Filled.Sell, "Metadata", actions.onOpenMetadata, isActive = state.metadata.isEnabled && state.metadata.hasContent())
-    OverlayIconButton(
-        icon = if (state.isMicMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-        description = if (state.isMicMuted) "Unmute microphone" else "Mute microphone",
-        onClick = { actions.onUpdate { it.copy(isMicMuted = !it.isMicMuted) } },
-        isActive = state.isMicMuted,
-        activeColor = ErrorRed
-    )
 }
 
 /** Thumbnail of the newest recording; opens the Recordings screen. */
@@ -589,10 +617,10 @@ private fun LastRecordingButton(latest: RecordingItem?, onClick: () -> Unit, isE
     val thumbnail by produceState<ImageBitmap?>(null, latest?.file) {
         value = latest?.file?.let { file -> withContext(Dispatchers.IO) { loadFirstFrame(file) } }
     }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = CircleShape
     Box(
         modifier = Modifier
-            .size(OVERLAY_TOUCH_SIZE)
+            .size(SHUTTER_SIDE_SIZE)
             .alpha(if (isEnabled) 1f else 0.4f)
             .clip(shape)
             .background(OverlayColor)
@@ -622,206 +650,20 @@ private fun loadFirstFrame(file: File): ImageBitmap? {
     }
 }
 
-/** Current format, like the system camera's "1080P / 30" chip. Tap to open the format list. */
-@Composable
-private fun FormatChip(format: VideoFormat, isOpen: Boolean, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isOpen) InfoBlue.copy(alpha = 0.85f) else OverlayColor)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-            .semantics { contentDescription = "Video format ${format.displayName}" },
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(format.label.uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Text(
-            format.rateText,
-            color = Color.Black,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color.White)
-                .padding(horizontal = 4.dp)
-        )
-    }
-}
-
-/** Every format as a camera icon with the rate inside (blank = 25/30, A = auto) and the name below. */
-@Composable
-private fun FormatPicker(
-    selected: VideoFormat,
-    onSelect: (VideoFormat) -> Unit,
-    maxHeight: Dp,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .heightIn(max = maxHeight)
-            .clip(RoundedCornerShape(16.dp))
-            .background(OverlayColor)
-            .verticalScroll(rememberScrollState())
-            .padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        VideoFormat.entries.forEach { format ->
-            val isSelected = format == selected
-            val tint = if (isSelected) InfoBlue else Color.White
-            Column(
-                modifier = Modifier
-                    .width(76.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(format) }
-                    .padding(vertical = 6.dp)
-                    .semantics {
-                        contentDescription = format.displayName + if (format.isNative) "" else ", $NOT_ACTIVE_NOTE"
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(contentAlignment = Alignment.CenterStart) {
-                    Icon(Icons.Outlined.Videocam, contentDescription = null, tint = tint, modifier = Modifier.size(36.dp))
-                    // Centered on the body of the camera icon, left of the lens.
-                    Text(
-                        format.badge,
-                        color = tint,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(start = 3.dp).width(22.dp)
-                    )
-                }
-                Text(format.label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                if (!format.isNative) {
-                    Text("not active", color = Color.White.copy(alpha = 0.6f), fontSize = 9.sp)
-                }
-            }
-        }
-    }
-}
-
-/** Rotate screen and the camera tools toggle. */
-@Composable
-private fun RotateAndToolsButtons(state: StreamerUiState, actions: StreamerActions) {
-    OverlayIconButton(
-        Icons.Filled.ScreenRotation, "Rotate screen", actions.onToggleOrientation,
-        isEnabled = !state.isSessionActive
-    )
-    OverlayIconButton(
-        icon = Icons.Filled.Tune,
-        description = if (state.isToolsOpen) "Hide camera tools" else "Show camera tools",
-        onClick = { actions.onUpdate { it.copy(isToolsOpen = !it.isToolsOpen) } },
-        isActive = state.isToolsOpen
-    )
-}
-
-/** Settings, and the broadcast details while live. */
-@Composable
-private fun SettingsAndDetailsButtons(state: StreamerUiState, actions: StreamerActions) {
-    // Settings is a separate screen; leaving the camera ends the session, so it waits until idle.
-    OverlayIconButton(Icons.Filled.Settings, "Settings", actions.onOpenSettings, isEnabled = !state.isSessionActive)
-    // The relay code, watch link and Stop live in the Details sheet, as in StreamLink.
-    if (state.mode == StreamMode.LIVE && state.isSessionActive) {
-        OverlayIconButton(Icons.Outlined.Info, "Broadcast details", actions.onOpenDetails)
-    }
-}
-
-@Composable
-private fun ToolsStrip(state: StreamerUiState, selectedTool: StreamerTool?, actions: StreamerActions) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(OverlayColor)
-            .horizontalScroll(rememberScrollState())
-            .padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) { ToolButtons(state, selectedTool, actions) }
-}
-
-@Composable
-private fun RecordButton(state: StreamerUiState, onClick: () -> Unit) {
-    val label = when {
-        state.phase == StreamPhase.CONNECTING -> "Connecting"
-        state.isSessionActive -> "Stop"
-        state.mode == StreamMode.LIVE -> "Go live"
-        else -> "Record"
-    }
-    val haptics = LocalHapticFeedback.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .border(4.dp, Color.White, CircleShape)
-                .clickable(role = Role.Button) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onClick()
-                }
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center
-        ) {
-            when {
-                state.phase == StreamPhase.CONNECTING ->
-                    CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 3.dp)
-                state.isSessionActive ->
-                    Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(ErrorRed))
-                else ->
-                    Box(Modifier.size(54.dp).clip(CircleShape).background(ErrorRed))
-            }
-        }
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun ToolButtons(state: StreamerUiState, selectedTool: StreamerTool?, actions: StreamerActions) {
-    OverlayIconButton(
-        icon = if (state.isAutoFocus) Icons.Filled.CenterFocusStrong else Icons.Filled.CenterFocusWeak,
-        description = if (state.isAutoFocus) "Autofocus on, tap to lock focus" else "Focus locked, tap for autofocus",
-        onClick = { actions.onUpdate { it.copy(isAutoFocus = !it.isAutoFocus) } },
-        isActive = state.isAutoFocus
-    )
-    OverlayIconButton(
-        icon = if (state.isFlashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
-        description = if (state.isFlashOn) "Turn flash off" else "Turn flash on",
-        onClick = actions.onToggleFlash,
-        isActive = state.isFlashOn
-    )
-    OverlayIconButton(
-        Icons.Filled.Exposure, "Exposure", { actions.onSelectTool(StreamerTool.EXPOSURE) },
-        isActive = selectedTool == StreamerTool.EXPOSURE || state.exposureIndex != 0
-    )
-    OverlayIconButton(
-        Icons.Filled.WbAuto, "White balance", { actions.onSelectTool(StreamerTool.WHITE_BALANCE) },
-        isActive = selectedTool == StreamerTool.WHITE_BALANCE || state.whiteBalance != WhiteBalance.AUTO
-    )
-    OverlayIconButton(
-        icon = if (state.isGridOn) Icons.Filled.GridOn else Icons.Filled.GridOff,
-        description = if (state.isGridOn) "Hide grid" else "Show grid",
-        onClick = { actions.onUpdate { it.copy(isGridOn = !it.isGridOn) } },
-        isActive = state.isGridOn
-    )
-    OverlayIconButton(
-        icon = if (state.isExposureLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
-        description = if (state.isExposureLocked) "Unlock exposure" else "Lock exposure",
-        onClick = { actions.onUpdate { it.copy(isExposureLocked = !it.isExposureLocked) } },
-        isActive = state.isExposureLocked
-    )
-}
-
 @Composable
 private fun AdjustPanel(
     state: StreamerUiState,
     tool: StreamerTool,
     exposureRange: IntRange,
-    onUpdate: ((StreamerUiState) -> StreamerUiState) -> Unit
+    onUpdate: ((StreamerUiState) -> StreamerUiState) -> Unit,
+    onClose: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(24.dp))
             .background(OverlayColor)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -836,7 +678,7 @@ private fun AdjustPanel(
                     onValueChange = { value -> onUpdate { it.copy(exposureIndex = value.toInt()) } },
                     valueRange = exposureRange.first.toFloat()..maxOf(exposureRange.last, exposureRange.first + 1).toFloat(),
                     enabled = canAdjust,
-                    colors = SliderDefaults.colors(thumbColor = InfoBlue, activeTrackColor = InfoBlue),
+                    colors = SliderDefaults.colors(thumbColor = CameraYellow, activeTrackColor = CameraYellow),
                     modifier = Modifier.width(160.dp)
                 )
                 OverlayIconButton(Icons.Filled.Add, "Increase exposure", {
@@ -853,17 +695,18 @@ private fun AdjustPanel(
                     modifier = Modifier
                         .height(40.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (isSelected) InfoBlue else Color.Transparent)
+                        .background(if (isSelected) Color.Black.copy(alpha = 0.45f) else Color.Transparent)
                         .clickable(role = Role.RadioButton) { onUpdate { it.copy(whiteBalance = option) } }
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(option.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(option.label, color = if (isSelected) CameraYellow else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            // The zoom bar is its own control (ZoomBar).
+            // Zoom has its own control (ZoomControl).
             StreamerTool.ZOOM -> Unit
         }
+        OverlayIconButton(Icons.Filled.Close, "Close ${if (tool == StreamerTool.EXPOSURE) "exposure" else "white balance"}", onClose, isPlain = true)
     }
 }
 
@@ -888,23 +731,27 @@ private fun LinkStatusPill(links: List<LinkStatus>, modifier: Modifier = Modifie
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.semantics { contentDescription = "${link.kind.label} $text" }
             ) {
-                Icon(icon, contentDescription = null, tint = if (link.isActive) SuccessGreen else ErrorRed, modifier = Modifier.size(16.dp))
-                Text(text, color = Color.White, fontSize = 12.sp)
+                Icon(icon, contentDescription = null, tint = if (link.isActive) SuccessGreen else ErrorRed, modifier = Modifier.size(14.dp))
+                Text(text, color = Color.White, fontSize = 11.sp)
             }
         }
-        Text("Mbps", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+        Text("Mbps", color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp)
     }
     val pillModifier = modifier
         .clip(RoundedCornerShape(if (isVertical) 12.dp else 20.dp))
         .background(OverlayColor)
-        .padding(horizontal = if (isVertical) 10.dp else 12.dp, vertical = 8.dp)
+        .padding(horizontal = 10.dp, vertical = if (isVertical) 8.dp else 5.dp)
     if (isVertical) {
         Column(modifier = pillModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) { items() }
     } else {
-        Row(modifier = pillModifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { items() }
+        Row(modifier = pillModifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { items() }
     }
 }
 
+/**
+ * A round overlay button that takes taps across at least a 48dp target. [isPlain] drops the dark circle, for
+ * buttons on the top scrim or inside a panel. [isActive] fills the circle with [activeColor].
+ */
 @Composable
 internal fun OverlayIconButton(
     icon: ImageVector,
@@ -913,32 +760,15 @@ internal fun OverlayIconButton(
     modifier: Modifier = Modifier,
     isActive: Boolean = false,
     isEnabled: Boolean = true,
-    activeColor: Color = InfoBlue
-) {
-    OverlayCircle(description, onClick, modifier, isActive, isEnabled, activeColor) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = if (isEnabled) 1f else 0.4f),
-            modifier = Modifier.size(20.dp)
-        )
-    }
-}
-
-/** A compact 40dp circle that still takes taps across the full 48dp touch target. */
-@Composable
-private fun OverlayCircle(
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    isActive: Boolean = false,
-    isEnabled: Boolean = true,
     activeColor: Color = InfoBlue,
-    content: @Composable () -> Unit
+    activeIconTint: Color = Color.White,
+    isPlain: Boolean = false,
+    circleSize: Dp = OVERLAY_CIRCLE_SIZE,
+    iconSize: Dp = 20.dp
 ) {
     Box(
         modifier = modifier
-            .size(OVERLAY_TOUCH_SIZE)
+            .size(maxOf(OVERLAY_TOUCH_SIZE, circleSize))
             .clip(CircleShape)
             .clickable(enabled = isEnabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
@@ -946,10 +776,23 @@ private fun OverlayCircle(
     ) {
         Box(
             modifier = Modifier
-                .size(OVERLAY_CIRCLE_SIZE)
+                .size(circleSize)
                 .clip(CircleShape)
-                .background(if (isActive) activeColor.copy(alpha = 0.85f) else OverlayColor),
+                .background(
+                    when {
+                        isActive -> activeColor.copy(alpha = 0.85f)
+                        isPlain -> Color.Transparent
+                        else -> OverlayColor
+                    }
+                ),
             contentAlignment = Alignment.Center
-        ) { content() }
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = (if (isActive) activeIconTint else Color.White).copy(alpha = if (isEnabled) 1f else 0.4f),
+                modifier = Modifier.size(iconSize)
+            )
+        }
     }
 }

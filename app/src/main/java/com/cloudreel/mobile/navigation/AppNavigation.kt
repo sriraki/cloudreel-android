@@ -35,7 +35,6 @@ import com.cloudreel.mobile.ui.session.SessionEntryScreen
 import com.cloudreel.mobile.ui.session.WaitingLobbyScreen
 import com.cloudreel.mobile.ui.splash.SplashScreen
 import com.cloudreel.mobile.ui.splash.SplashViewModel
-import com.cloudreel.mobile.ui.streamer.GoLiveSetupScreen
 import com.cloudreel.mobile.ui.streamer.RecordingsScreen
 import com.cloudreel.mobile.ui.streamer.StreamerRole
 import com.cloudreel.mobile.ui.streamer.StreamerScreen
@@ -78,7 +77,7 @@ fun CloudReelNavGraph(
         }
 
         // ── 2. HOME (CATEGORY SELECTION) SCREEN ───────────────────────────────
-        // Join a debate, Report live, then direct rows for hosting and sharing mobile data.
+        // Studio (join or host a meeting) and Broadcast (stream live, share mobile data).
         composable(
             route = Screen.CategorySelection.route,
             // Fade in from the splash; Back into home still uses the NavHost slide.
@@ -86,7 +85,7 @@ fun CloudReelNavGraph(
             popEnterTransition = null
         ) {
             val homeViewModel = HomeViewModel(sessionManager)
-            // Going live needs an account: signed-in reporters go to setup, others first see why they must sign in.
+            // Going live needs an account: signed-in reporters go straight to the camera, others first see why they must sign in.
             var isSignInPromptOpen by remember { mutableStateOf(false) }
             CategorySelectionScreen(
                 viewModel = homeViewModel,
@@ -94,7 +93,7 @@ fun CloudReelNavGraph(
                     navController.navigate(Screen.SessionEntry.createRoute("participant"))
                 },
                 onGoLive = {
-                    if (sessionManager.isSessionActive()) navController.navigate(Screen.GoLiveSetup.route) else isSignInPromptOpen = true
+                    if (sessionManager.isSessionActive()) navController.navigate(Screen.Streamer.createRoute()) else isSignInPromptOpen = true
                 },
                 onHostDebate = {
                     navController.navigate(Screen.SessionEntry.createRoute("host"))
@@ -130,8 +129,10 @@ fun CloudReelNavGraph(
             val mode = backStackEntry.arguments?.getString("mode") ?: "participant"
             SessionEntryScreen(
                 mode = mode,
+                recentCodes = remember(mode) { sessionManager.recentMeetings(mode) },
                 onNavigateBack = { navController.popBackStack() },
                 onValidationSuccess = { validCode ->
+                    sessionManager.addRecentMeeting(mode, validCode)
                     navController.navigate(Screen.DeviceSetup.createRoute(mode, validCode))
                 }
             )
@@ -269,7 +270,7 @@ fun CloudReelNavGraph(
                 viewModel = authViewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToHome = {
-                    navController.navigate(Screen.GoLiveSetup.route) {
+                    navController.navigate(Screen.Streamer.createRoute()) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
                 },
@@ -287,7 +288,7 @@ fun CloudReelNavGraph(
             SignUpScreen(
                 viewModel = authViewModel,
                 onNavigateToHome = {
-                    navController.navigate(Screen.GoLiveSetup.route) {
+                    navController.navigate(Screen.Streamer.createRoute()) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
                 },
@@ -297,25 +298,12 @@ fun CloudReelNavGraph(
             )
         }
 
-        composable(route = Screen.GoLiveSetup.route) {
-            GoLiveSetupScreen(
-                viewModel = viewModel(),
-                onNavigateBack = { navController.popBackStack() },
-                onGoLive = { navController.navigate(Screen.Streamer.createRoute(isGoingLive = true)) },
-                onSignOut = {
-                    sessionManager.clearSession()
-                    navController.popBackStack(Screen.CategorySelection.route, inclusive = false)
-                }
-            )
-        }
-
         // ── 11. STREAMER DESTINATION WORKFLOW ─────────────────────────────────
         composable(
             route = Screen.Streamer.route,
             arguments = listOf(
                 navArgument("role") { type = NavType.StringType; defaultValue = "reporter" },
-                navArgument("code") { type = NavType.StringType; defaultValue = "" },
-                navArgument("live") { type = NavType.BoolType; defaultValue = false }
+                navArgument("code") { type = NavType.StringType; defaultValue = "" }
             )
         ) { backStackEntry ->
             val streamerViewModel: StreamerViewModel = viewModel()
@@ -328,7 +316,6 @@ fun CloudReelNavGraph(
                 onOpenSettings = { navController.navigate(Screen.StreamerSettings.route) },
                 role = role,
                 sessionCode = code,
-                isGoingLive = backStackEntry.arguments?.getBoolean("live") == true,
                 // Ending closes the session, so home; leaving keeps it running, so offer to rejoin.
                 onLeaveMeeting = { hasEnded ->
                     if (hasEnded) {
@@ -355,7 +342,12 @@ fun CloudReelNavGraph(
             val streamerEntry = remember(it) { navController.getBackStackEntry(Screen.Streamer.route) }
             StreamerSettingsScreen(
                 viewModel = viewModel(streamerEntry),
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                // Going live needs the account, so signing out leaves the camera for home.
+                onSignOut = {
+                    sessionManager.clearSession()
+                    navController.popBackStack(Screen.CategorySelection.route, inclusive = false)
+                }
             )
         }
 

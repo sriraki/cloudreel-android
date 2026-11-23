@@ -1,5 +1,18 @@
 package com.cloudreel.mobile.ui.streamer
 
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import android.provider.Settings
+import android.os.Looper
+import android.os.Handler
+import android.database.ContentObserver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.CompositionLocalProvider
+import android.media.AudioManager
+import android.media.AudioDeviceInfo
+import android.media.AudioDeviceCallback
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -40,7 +53,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -70,8 +82,7 @@ fun StreamerScreen(
     onOpenSettings: () -> Unit,
     role: StreamerRole = StreamerRole.REPORTER,
     sessionCode: String = "",
-    onLeaveMeeting: (hasEnded: Boolean) -> Unit = {},
-    isGoingLive: Boolean = false
+    onLeaveMeeting: (hasEnded: Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val cameraPermission = rememberCameraPermission()
@@ -85,22 +96,46 @@ fun StreamerScreen(
         }
     }
 
+    // With the phone's auto-rotate off, Stream live always opens in portrait (even after a landscape session saved
+    // Landscape) and the Rotate button turns it; with auto-rotate on, the screen just follows the phone.
+    // Saveable, so coming back from Settings or Recordings keeps the visit's rotation.
+    rememberSaveable {
+        if (!isMeeting) viewModel.update { it.copy(settings = it.settings.copy(previewOrientation = PreviewOrientation.PORTRAIT)) }
+        true
+    }
+
     // The camera screen follows Settings > Advanced > Preview orientation; the rest of the app keeps its default.
     // A meeting has no rotate button, so its screen always follows the phone.
+    val isSystemAutoRotate = rememberSystemAutoRotate()
     val previewOrientation = viewModel.uiState.collectAsState().value.settings.previewOrientation
-    DisposableEffect(previewOrientation, isMeeting) {
+    DisposableEffect(previewOrientation, isMeeting, isSystemAutoRotate) {
         val activity = context.findActivity()
-        activity?.requestedOrientation = if (isMeeting) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR else when (previewOrientation) {
+        activity?.requestedOrientation = when {
+            isMeeting -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            isSystemAutoRotate -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+            else -> when (previewOrientation) {
             PreviewOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
             PreviewOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             PreviewOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
         }
-        // The rest of the app is portrait; going back to "unspecified" left setup and home stuck sideways after a 16:9 broadcast.
+        // The rest of the app is portrait; going back to "unspecified" left home stuck sideways after a 16:9 broadcast.
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
     }
 
+    // The camera fills the screen, as in the phone's camera app: the status bar hides (a swipe down shows it
+    // for a moment) and comes back when the camera screen closes.
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = context.findActivity()?.window
+        val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
+        insetsController?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insetsController?.hide(WindowInsetsCompat.Type.statusBars())
+        onDispose { insetsController?.show(WindowInsetsCompat.Type.statusBars()) }
+    }
+
     if (cameraPermission.isGranted) {
-        CameraContent(viewModel, onNavigateBack, onOpenRecordings, onOpenSettings, isMeeting, onLeaveMeeting, isGoingLive)
+        CameraContent(viewModel, onNavigateBack, onOpenRecordings, onOpenSettings, isMeeting, onLeaveMeeting, isSystemAutoRotate)
     } else {
         PermissionGate(
             wasDenied = cameraPermission.wasDenied,
@@ -119,7 +154,7 @@ private fun CameraContent(
     onOpenSettings: () -> Unit,
     isMeeting: Boolean,
     onLeaveMeeting: (hasEnded: Boolean) -> Unit,
-    isGoingLive: Boolean
+    isSystemAutoRotate: Boolean
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -136,21 +171,37 @@ private fun CameraContent(
     }
     val isAutoFocus = rememberUpdatedState(state.isAutoFocus)
     var boundVersion by remember { mutableIntStateOf(0) }
+    val tour = remember { GuidedTourState() }
+    val audioManager = remember { context.getSystemService(AudioManager::class.java) }
+    var micInputs by remember { mutableStateOf(listMicInputs(audioManager)) }
+    DisposableEffect(audioManager) {
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) { micInputs = listMicInputs(audioManager) }
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) { micInputs = listMicInputs(audioManager) }
+        }
+        audioManager.registerAudioDeviceCallback(callback, null)
+        onDispose { audioManager.unregisterAudioDeviceCallback(callback) }
+    }
+    // A picked microphone that was unplugged falls back to the default.
+    LaunchedEffect(micInputs) {
+        if (state.micInputId != null && micInputs.none { it.deviceId == state.micInputId }) viewModel.update { it.copy(micInputId = null) }
+    }
     var selectedTool by remember { mutableStateOf<StreamerTool?>(null) }
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
     var isMetadataOpen by remember { mutableStateOf(false) }
-    var isFormatPickerOpen by remember { mutableStateOf(false) }
+    var isStreamSettingsOpen by remember { mutableStateOf(false) }
     var isStopConfirmOpen by remember { mutableStateOf(false) }
-    var isDetailsOpen by remember { mutableStateOf(false) }
-    // Go live waits for the metadata popup when Settings asks for it.
-    var isGoLivePending by remember { mutableStateOf(false) }
+    var isRelaySheetOpen by remember { mutableStateOf(false) }
     // Double tap on the preview hides or shows every overlay for a clean frame.
     var isOverlayVisible by remember { mutableStateOf(true) }
     var participantsTab by remember { mutableStateOf<ParticipantsTab?>(null) }
     var guestActionsFor by remember { mutableStateOf<Guest?>(null) }
     // Meeting: the bars step out of the way after 5 seconds, as in Teams or Zoom; a tap brings them back.
-    LaunchedEffect(isOverlayVisible) {
-        if (isMeeting && isOverlayVisible) {
+    // They stay up while the tour is pointing at them.
+    val isTourRunning = tour.isRunning
+    LaunchedEffect(isOverlayVisible, isTourRunning) {
+        if (isTourRunning) isOverlayVisible = true
+        if (isMeeting && isOverlayVisible && !isTourRunning) {
             delay(MEETING_BARS_HIDE_MS)
             isOverlayVisible = false
         }
@@ -187,12 +238,29 @@ private fun CameraContent(
     }
 
     // ── Camera lifecycle ──────────────────────────────────────────────────────
-    LaunchedEffect(state.isFrontCamera, state.videoFormat) {
+    // Below 1× on a phone whose ultra-wide is its own camera, the preview moves to that lens.
+    val hasSeparateWideLens = remember(boundVersion) { cameraSession.hasSeparateWideLens }
+    // The camera dropdown can hold one back lens: wide keeps zoom at 1× and up, ultra wide keeps it below 1×.
+    val cameraZoomRange = remember(boundVersion) { cameraSession.zoomRange }
+    val lensZoomRange = when {
+        state.isFrontCamera -> cameraZoomRange
+        state.backLens == BackLens.WIDE -> maxOf(1f, cameraZoomRange.start).let { it..maxOf(it, cameraZoomRange.endInclusive) }
+        state.backLens == BackLens.ULTRA_WIDE && cameraZoomRange.start < 1f - ZOOM_LENS_SWITCH_MARGIN ->
+            cameraZoomRange.start..(1f - 2 * ZOOM_LENS_SWITCH_MARGIN)
+        else -> cameraZoomRange
+    }
+    val currentLensZoomRange = rememberUpdatedState(lensZoomRange)
+    LaunchedEffect(lensZoomRange) {
+        if (state.zoomRatio !in lensZoomRange) viewModel.update { it.copy(zoomRatio = it.zoomRatio.coerceIn(lensZoomRange)) }
+    }
+    val isOnWideLens = hasSeparateWideLens && state.zoomRatio < 1f - ZOOM_LENS_SWITCH_MARGIN
+    LaunchedEffect(state.isFrontCamera, state.videoFormat, isOnWideLens) {
         cameraSession.bind(
             owner = lifecycleOwner,
             previewView = previewView,
             isFrontCamera = state.isFrontCamera,
             format = state.videoFormat,
+            useWideLens = isOnWideLens,
             onBound = { boundVersion++ },
             onMessage = { viewModel.showMessage(it) }
         )
@@ -223,11 +291,29 @@ private fun CameraContent(
     // The meter always shows the mic, idle or live. While CameraX records a file it owns the
     // mic and its recording stats feed the meter instead.
     val isCameraRecordingAudio = state.recordingFolder != null
-    LaunchedEffect(state.isMicMuted, isCameraRecordingAudio) {
+    // shortcut: the chosen microphone drives the meter (and later the live encoder); CameraX can't pick an input,
+    // so Store recordings keep Android's routing, which uses a plugged-in headset mic anyway.
+    LaunchedEffect(state.isMicMuted, isCameraRecordingAudio, state.micInputId) {
         if (state.isMicMuted) {
             viewModel.update { it.copy(audioLevel = 0f) }
         } else if (!isCameraRecordingAudio) {
-            monitorMicLevel { level -> viewModel.update { it.copy(audioLevel = level) } }
+            val preferredDevice = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.id == state.micInputId }
+            monitorMicLevel(preferredDevice) { level -> viewModel.update { it.copy(audioLevel = level) } }
+        }
+    }
+
+    // First visit: the tour starts by itself once the controls have been laid out. The meeting screen has its own
+    // tour, shown once as host and once as guest.
+    LaunchedEffect(Unit) {
+        val hasSeenTour = when {
+            !isMeeting -> state.settings.hasSeenCameraTour
+            state.isHostSession -> state.settings.hasSeenHostTour
+            else -> state.settings.hasSeenGuestTour
+        }
+        if (!hasSeenTour) {
+            delay(TOUR_START_DELAY_MS)
+            isOverlayVisible = true
+            tour.start()
         }
     }
 
@@ -237,10 +323,10 @@ private fun CameraContent(
             viewModel.clearMessage()
         }
     }
-    // The zoom bar closes itself 3 seconds after the last zoom change.
+    // The zoom ruler folds back into the pill 2 seconds after the last zoom change.
     LaunchedEffect(selectedTool, state.zoomRatio) {
         if (selectedTool == StreamerTool.ZOOM) {
-            delay(3000)
+            delay(2000)
             selectedTool = null
         }
     }
@@ -276,8 +362,8 @@ private fun CameraContent(
     val isBroadcasting = !isMeeting && state.mode == StreamMode.LIVE && state.isSessionActive && state.phase != StreamPhase.CONNECTING
     LaunchedEffect(isBroadcasting, boundVersion) {
         when {
-            isBroadcasting && state.recordingFolder == null -> startFileRecording(RecordingFolder.REPORT_LIVE)
-            !isBroadcasting && state.recordingFolder == RecordingFolder.REPORT_LIVE -> cameraSession.stopRecording()
+            isBroadcasting && state.recordingFolder == null -> startFileRecording(RecordingFolder.STREAM_LIVE)
+            !isBroadcasting && state.recordingFolder == RecordingFolder.STREAM_LIVE -> cameraSession.stopRecording()
         }
     }
 
@@ -286,21 +372,8 @@ private fun CameraContent(
             state.phase == StreamPhase.CONNECTING -> Unit
             state.isSessionActive && state.mode == StreamMode.LIVE -> isStopConfirmOpen = true
             state.isSessionActive -> cameraSession.stopRecording()
-            state.mode == StreamMode.LIVE && state.metadata.isPromptOnStart -> {
-                isGoLivePending = true
-                isMetadataOpen = true
-            }
             state.mode == StreamMode.LIVE -> viewModel.startLive()
             else -> startFileRecording(RecordingFolder.RECORDINGS)
-        }
-    }
-
-    // From the setup page's Go live: start the broadcast once. Stop keeps the camera open to go live again; back returns to setup.
-    var hasStartedFromSetup by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (isGoingLive && !hasStartedFromSetup && !state.isSessionActive) {
-            hasStartedFromSetup = true
-            onRecordClick()
         }
     }
 
@@ -360,20 +433,54 @@ private fun CameraContent(
         onOpenRecordings = onOpenRecordings,
         onOpenSettings = onOpenSettings,
         onOpenMetadata = { isMetadataOpen = true },
-        // The chip always shows the quality; changing it restarts the camera, which would cut the file and the stream.
-        onToggleFormats = {
-            if (state.isSessionActive) viewModel.showMessage("Stop to change quality") else isFormatPickerOpen = !isFormatPickerOpen
+        // The chip shows the quality and opens every stream setting; changing them mid-stream would cut the file and the stream.
+        onToggleStreamSettings = {
+            if (state.isSessionActive) viewModel.showMessage("Stop to change stream settings") else isStreamSettingsOpen = !isStreamSettingsOpen
         },
-        onSelectFormat = { format ->
-            isFormatPickerOpen = false
-            viewModel.update { it.copy(videoFormat = format) }
-            if (!format.isNative) viewModel.showMessage("${format.displayName} saved. $NOT_ACTIVE_NOTE, the camera records progressive video.")
-        },
+        // The panel's description line says when an interlaced format isn't active yet.
+        onSelectFormat = { format -> viewModel.update { it.copy(videoFormat = format) } },
         onSelectTool = { tool -> selectedTool = if (selectedTool == tool) null else tool },
         onUpdate = viewModel::update,
-        onOpenDetails = { isDetailsOpen = true }
+        onOpenRelay = { isRelaySheetOpen = true },
+        onSelectCamera = { lens ->
+            viewModel.update {
+                val isSideChange = (lens == null) != it.isFrontCamera
+                when {
+                    // Switching side starts fresh, as the flip button does.
+                    isSideChange -> it.copy(isFrontCamera = lens == null, backLens = lens ?: it.backLens, isFlashOn = false, zoomRatio = 1f, exposureIndex = 0)
+                    lens == null -> it
+                    else -> it.copy(
+                        backLens = lens,
+                        zoomRatio = when (lens) {
+                            BackLens.AUTO -> it.zoomRatio
+                            BackLens.WIDE -> 1f
+                            BackLens.ULTRA_WIDE -> cameraZoomRange.start
+                        }
+                    )
+                }
+            }
+        },
+        onSelectMic = { deviceId -> viewModel.update { it.copy(micInputId = deviceId) } },
+        onToggleMeetingAudio = {
+            val isTurningOn = !state.isMeetingAudioOn
+            viewModel.update { it.copy(isMeetingAudioOn = isTurningOn) }
+            viewModel.showMessage(
+                when {
+                    isTurningOn && !hasHeadphones(audioManager) -> "Meeting sound on. Wear headphones so it isn't heard on air"
+                    isTurningOn -> "Meeting sound on"
+                    else -> "Meeting sound off"
+                }
+            )
+        },
+        onStartTour = {
+            isStreamSettingsOpen = false
+            selectedTool = null
+            viewModel.update { it.copy(isMoreOpen = false) }
+            tour.start()
+        }
     )
 
+    val isPanelOpen = rememberUpdatedState(state.isMoreOpen || isStreamSettingsOpen || selectedTool != null)
     val toggleOverlays: (() -> Unit)? = if (isDoubleTapEnabled) {
         { isOverlayVisible = !isOverlayVisible }
     } else {
@@ -387,16 +494,23 @@ private fun CameraContent(
                 .pointerInput(isDoubleTapEnabled) {
                     detectTapGestures(
                         onDoubleTap = toggleOverlays?.let { { _ -> it() } },
+                        // As in the phone's camera, a tap first closes an open panel; the next one focuses.
                         onTap = { tap ->
-                            focusPoint = tap
-                            cameraSession.focusAt(previewView, tap.x, tap.y, isAutoFocus.value)
+                            if (isPanelOpen.value) {
+                                isStreamSettingsOpen = false
+                                selectedTool = null
+                                viewModel.update { it.copy(isMoreOpen = false) }
+                            } else {
+                                focusPoint = tap
+                                cameraSession.focusAt(previewView, tap.x, tap.y, isAutoFocus.value)
+                            }
                         }
                     )
                 }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, _, zoom, _ ->
                         viewModel.update {
-                            it.copy(zoomRatio = (it.zoomRatio * zoom).coerceIn(cameraSession.minZoomRatio, cameraSession.maxZoomRatio))
+                            it.copy(zoomRatio = (it.zoomRatio * zoom).coerceIn(currentLensZoomRange.value))
                         }
                     }
                 }
@@ -412,11 +526,12 @@ private fun CameraContent(
                 isLandscape = isLandscape,
                 isSelfSpeaking = !state.isMicMuted && state.audioLevel > SPEAKING_LEVEL,
                 isScreenSharing = isScreenSharing,
-                // While the bars are hidden, the first tap anywhere only brings them back.
+                // While the bars are hidden, the first tap anywhere only brings them back. Guests can't manage others,
+                // so for them a tap on anyone just shows or hides the bars.
                 onGuestTap = if (state.isHostSession) {
                     { guest -> if (isOverlayVisible) guestActionsFor = guest else isOverlayVisible = true }
                 } else {
-                    null
+                    { _ -> isOverlayVisible = !isOverlayVisible }
                 },
                 onBackgroundTap = { isOverlayVisible = !isOverlayVisible },
                 selfPreview = { placement ->
@@ -426,32 +541,49 @@ private fun CameraContent(
                     )
                 }
             )
-            MeetingBars(
-                state = state,
-                isVisible = isOverlayVisible,
-                callSeconds = ((nowMillis - state.callStartedAtMillis) / 1000).toInt().coerceAtLeast(0),
-                isScreenSharing = isScreenSharing,
-                onFlip = actions.onFlip,
-                onOpenPeople = { tab -> participantsTab = tab },
-                onToggleVideo = { viewModel.update { it.copy(isCameraOff = !it.isCameraOff) } },
-                onToggleMic = { viewModel.update { it.copy(isMicMuted = !it.isMicMuted) } },
-                onToggleScreenShare = ::onToggleScreenShare,
-                // Only this phone's camera and mic: the whole meeting can only be recorded by the session server.
-                onRecord = {
-                    if (state.recordingFolder != null) {
-                        cameraSession.stopRecording()
-                    } else {
-                        startFileRecording(if (state.isHostSession) RecordingFolder.HOST_SESSIONS else RecordingFolder.JOINED_MEETINGS)
-                        viewModel.showMessage("Recording your camera and mic")
+            CompositionLocalProvider(LocalGuidedTour provides tour) {
+                MeetingBars(
+                    state = state,
+                    isVisible = isOverlayVisible,
+                    callSeconds = ((nowMillis - state.callStartedAtMillis) / 1000).toInt().coerceAtLeast(0),
+                    isScreenSharing = isScreenSharing,
+                    onFlip = actions.onFlip,
+                    onOpenPeople = { tab -> participantsTab = tab },
+                    onToggleVideo = { viewModel.update { it.copy(isCameraOff = !it.isCameraOff) } },
+                    onToggleMic = { viewModel.update { it.copy(isMicMuted = !it.isMicMuted) } },
+                    onToggleScreenShare = ::onToggleScreenShare,
+                    // Only this phone's camera and mic: the whole meeting can only be recorded by the session server.
+                    onRecord = {
+                        if (state.recordingFolder != null) {
+                            cameraSession.stopRecording()
+                        } else {
+                            startFileRecording(if (state.isHostSession) RecordingFolder.HOST_SESSIONS else RecordingFolder.JOINED_MEETINGS)
+                            viewModel.showMessage("Recording your camera and mic")
+                        }
+                    },
+                    onLeave = { isLeaveSheetOpen = true },
+                    onAdmit = viewModel::admitGuest,
+                    onDeny = viewModel::denyGuest,
+                    onHelp = {
+                        participantsTab = null
+                        tour.start()
                     }
-                },
-                onLeave = { isLeaveSheetOpen = true },
-                onAdmit = viewModel::admitGuest,
-                onDeny = viewModel::denyGuest
-            )
+                )
+                if (state.isHostSession && state.guests.isEmpty() && state.waitingGuests.isEmpty()) {
+                    InviteCard(
+                        onInvite = { participantsTab = ParticipantsTab.ADD },
+                        modifier = Modifier.align(Alignment.Center).tourTarget(TourStep.MEETING_INVITE)
+                    )
+                }
+            }
             participantsTab?.let { tab ->
                 ParticipantsPage(state = state, initialTab = tab, viewModel = viewModel, onClose = { participantsTab = null })
             }
+            GuidedTourOverlay(tour, onFinish = {
+                viewModel.update {
+                    it.copy(settings = if (it.isHostSession) it.settings.copy(hasSeenHostTour = true) else it.settings.copy(hasSeenGuestTour = true))
+                }
+            })
         } else {
             cameraPreview(Modifier.fillMaxSize())
 
@@ -472,16 +604,23 @@ private fun CameraContent(
                 exit = fadeOut(),
                 modifier = Modifier.fillMaxSize()
             ) {
-                StreamerControls(
-                    state = state,
-                    isLandscape = isLandscape,
-                    isFormatPickerOpen = isFormatPickerOpen && !state.isSessionActive,
-                    selectedTool = selectedTool,
-                    exposureRange = remember(boundVersion) { cameraSession.exposureRange },
-                    zoomRange = remember(boundVersion) { cameraSession.minZoomRatio..cameraSession.maxZoomRatio },
-                    actions = actions
-                )
+                CompositionLocalProvider(LocalGuidedTour provides tour) {
+                    StreamerControls(
+                        state = state,
+                        isLandscape = isLandscape,
+                        isStreamSettingsOpen = isStreamSettingsOpen && !state.isSessionActive,
+                        selectedTool = selectedTool,
+                        exposureRange = remember(boundVersion) { cameraSession.exposureRange },
+                        zoomRange = lensZoomRange,
+                        micInputs = micInputs,
+                        isSystemAutoRotate = isSystemAutoRotate,
+                        actions = actions
+                    )
+                }
             }
+            GuidedTourOverlay(tour, onFinish = {
+                viewModel.update { it.copy(settings = it.settings.copy(hasSeenCameraTour = true)) }
+            })
         }
     }
 
@@ -489,16 +628,7 @@ private fun CameraContent(
         MetadataDialog(
             metadata = state.metadata,
             onSave = { updated -> viewModel.update { it.copy(metadata = updated) } },
-            onDismiss = {
-                isMetadataOpen = false
-                isGoLivePending = false
-            },
-            isGoLive = isGoLivePending,
-            onGoLive = {
-                isMetadataOpen = false
-                isGoLivePending = false
-                viewModel.startLive()
-            }
+            onDismiss = { isMetadataOpen = false }
         )
     }
     guestActionsFor?.let { tapped ->
@@ -525,20 +655,13 @@ private fun CameraContent(
         StopBroadcastDialog(
             onConfirm = {
                 isStopConfirmOpen = false
-                isDetailsOpen = false
                 viewModel.stopSession()
             },
             onDismiss = { isStopConfirmOpen = false }
         )
     }
-    if (isDetailsOpen) {
-        LiveDetailsSheet(
-            state = state,
-            workspaceName = viewModel.signedInUser?.tenants?.joinToString { it.name }?.ifBlank { null },
-            viewModel = viewModel,
-            onStop = { isStopConfirmOpen = true },
-            onDismiss = { isDetailsOpen = false }
-        )
+    if (isRelaySheetOpen) {
+        RelaySheet(state = state, viewModel = viewModel, onDismiss = { isRelaySheetOpen = false })
     }
 }
 
@@ -594,9 +717,28 @@ private fun PermissionGate(
 /** Mic level (0..1) above which the host's tile shows the speaking ring; about -26 dBFS, normal speech. */
 private const val SPEAKING_LEVEL = 0.05f
 private const val MEETING_BARS_HIDE_MS = 5000L
+// Just under 1× still counts as the main lens, so a pinch that settles at 0.99× doesn't swap lenses.
+private const val ZOOM_LENS_SWITCH_MARGIN = 0.02f
+private const val TOUR_START_DELAY_MS = 800L
 
 private tailrec fun Context.findActivity(): ComponentActivity? = when (this) {
     is ComponentActivity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/** The phone's own auto-rotate switch (quick settings), kept up to date while the screen is open. */
+@Composable
+private fun rememberSystemAutoRotate(): Boolean {
+    val resolver = LocalContext.current.contentResolver
+    fun read() = Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+    var isOn by remember { mutableStateOf(read()) }
+    DisposableEffect(resolver) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { isOn = read() }
+        }
+        resolver.registerContentObserver(Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION), false, observer)
+        onDispose { resolver.unregisterContentObserver(observer) }
+    }
+    return isOn
 }

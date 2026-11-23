@@ -3,20 +3,34 @@ package com.cloudreel.mobile.ui.streamer
 import android.annotation.SuppressLint
 import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Cable
+import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -34,49 +48,45 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.cloudreel.mobile.data.model.User
+import com.cloudreel.mobile.theme.CRBrandGradient
+import com.cloudreel.mobile.theme.ErrorRed
 import com.cloudreel.mobile.theme.InfoBlue
+import com.cloudreel.mobile.ui.components.SignOutDialog
 
-private enum class SettingsPage(val title: String, val parent: SettingsPage? = null) {
-    LIST("Settings"),
-    SESSION("Session Settings", LIST),
-    METADATA("Metadata", LIST),
-    NETWORK("Network Settings", LIST),
-    ADVANCED("Advanced", LIST),
-    LOGS("System Logs", ADVANCED),
-    ACCOUNT("Account & Plan", LIST),
-    ABOUT("About", LIST)
-}
-
-/** Which popup is open; one at a time across all pages. */
-private enum class SettingsDialog {
-    VIDEO_FORMAT, LATENCY, CHANNELS, IFB_VOLUME,
-    TOTAL_BANDWIDTH, CELLULAR_BANDWIDTH, WIFI_BANDWIDTH, LOCATION, SERVER_URL,
-    ORIENTATION, MIRRORING, FILENAME_TIME, FILE_PREFIX, LOG_SEVERITY
-}
+/** The two settings typed as text; the rest are chips, switches or steppers in place. */
+private enum class SettingsTextField { SERVER_URL, FILE_PREFIX }
 
 private const val MAX_FILE_PREFIX_LENGTH = 12
 private val BANDWIDTH_RANGE_KBPS = 500..20000
 private const val BANDWIDTH_STEP_KBPS = 500
+// In the camera panel's order: Auto, 16:9, 9:16.
+private val ORIENTATION_LABELS = mapOf(PreviewOrientation.AUTO to "Auto", PreviewOrientation.LANDSCAPE to "16:9", PreviewOrientation.PORTRAIT to "9:16")
+private val MIRRORING_LABELS = mapOf(PreviewMirroring.OFF to "Off", PreviewMirroring.HORIZONTAL to "Horizontal", PreviewMirroring.VERTICAL to "Vertical")
 
 private typealias SettingsUpdate = ((StreamerSettings) -> StreamerSettings) -> Unit
 
+/**
+ * Every setting on one page of cards, so each is one tap away: account, stream, camera, metadata, connections,
+ * return audio, recordings, device and logs. Settings the backend can't use yet stay visible with a note.
+ */
 @Composable
 fun StreamerSettingsScreen(
     viewModel: StreamerViewModel,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onSignOut: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
-    var pageName by rememberSaveable { mutableStateOf(SettingsPage.LIST.name) }
-    var dialogName by rememberSaveable { mutableStateOf<String?>(null) }
-    val page = SettingsPage.valueOf(pageName)
-    val openDialog: (SettingsDialog) -> Unit = { dialogName = it.name }
+    val settings = state.settings
     val updateSettings: SettingsUpdate = { transform -> viewModel.update { it.copy(settings = transform(it.settings)) } }
-    val goBack = { page.parent?.let { pageName = it.name } ?: onNavigateBack() }
-
-    BackHandler(enabled = page != SettingsPage.LIST) { goBack() }
+    var textFieldName by rememberSaveable { mutableStateOf<String?>(null) }
+    var isSignOutOpen by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -89,219 +99,246 @@ fun StreamerSettingsScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = goBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-            Text(page.title, style = MaterialTheme.typography.titleLarge)
+            IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+            Text("Settings", style = MaterialTheme.typography.titleLarge)
         }
 
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            when (page) {
-                SettingsPage.LIST -> SettingsPage.entries.filter { it.parent == SettingsPage.LIST }.forEach { entry ->
-                    SettingsRow(title = entry.title) { pageName = entry.name }
-                }
-                SettingsPage.SESSION -> SessionPage(state, updateSettings, openDialog)
-                SettingsPage.METADATA -> MetadataPage(state.metadata) { updated -> viewModel.update { it.copy(metadata = updated) } }
-                SettingsPage.NETWORK -> NetworkPage(state, viewModel::update, updateSettings, openDialog)
-                SettingsPage.ADVANCED -> AdvancedPage(state, updateSettings, openDialog) { pageName = SettingsPage.LOGS.name }
-                SettingsPage.LOGS -> LogsPage(state.settings, openDialog)
-                SettingsPage.ACCOUNT -> AccountPage(viewModel.signedInUser, state.timeLeftSeconds)
-                SettingsPage.ABOUT -> AboutPage()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            AccountCard(viewModel.signedInUser, state.timeLeftSeconds)
+            StreamCard(state, viewModel::update, updateSettings)
+            CameraCard(settings, updateSettings)
+            MetadataCard(state.metadata) { updated -> viewModel.update { it.copy(metadata = updated) } }
+            ConnectionsCard(state, viewModel::update, updateSettings)
+            ReturnAudioCard(settings, updateSettings)
+            RecordingsCard(state, updateSettings) { textFieldName = SettingsTextField.FILE_PREFIX.name }
+            DeviceCard(settings, updateSettings) { textFieldName = SettingsTextField.SERVER_URL.name }
+            LogsCard(settings, updateSettings)
+            OutlinedButton(
+                onClick = { isSignOutOpen = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Sign out", modifier = Modifier.padding(start = 8.dp))
+            }
+            AboutFooter()
+        }
+    }
+
+    textFieldName?.let { name ->
+        val close = { textFieldName = null }
+        when (SettingsTextField.valueOf(name)) {
+            SettingsTextField.SERVER_URL -> TextDialog("Server", settings.serverUrl, { value -> updateSettings { it.copy(serverUrl = value) } }, close)
+            SettingsTextField.FILE_PREFIX -> TextDialog("File prefix", state.filePrefix, { typed ->
+                val cleaned = typed.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(MAX_FILE_PREFIX_LENGTH)
+                if (cleaned.isNotEmpty()) viewModel.update { it.copy(filePrefix = cleaned) }
+            }, close)
+        }
+    }
+    if (isSignOutOpen) {
+        SignOutDialog(
+            onSignOut = {
+                isSignOutOpen = false
+                onSignOut()
+            },
+            onDismiss = { isSignOutOpen = false }
+        )
+    }
+}
+
+/** Who is signed in, where broadcasts go, and the streaming time left on the plan. */
+@Composable
+private fun AccountCard(user: User?, timeLeftSeconds: Int) {
+    val name = listOfNotNull(user?.firstName, user?.lastName).joinToString(" ").ifBlank { user?.username ?: "Not signed in" }
+    SettingsCard("Account", Icons.Filled.AccountCircle) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(CRBrandGradient), contentAlignment = Alignment.Center) {
+                Text(
+                    name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() },
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                user?.email?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
-    }
-
-    dialogName?.let { name ->
-        SettingsDialogHost(SettingsDialog.valueOf(name), state, viewModel::update, updateSettings) { dialogName = null }
-    }
-}
-
-@Composable
-private fun SessionPage(state: StreamerUiState, updateSettings: SettingsUpdate, openDialog: (SettingsDialog) -> Unit) {
-    val settings = state.settings
-    SettingsSection("Video")
-    SettingsRow(
-        "Video format", state.videoFormat.displayName,
-        note = if (state.videoFormat.isNative) null else NOT_ACTIVE_NOTE
-    ) { openDialog(SettingsDialog.VIDEO_FORMAT) }
-    SettingsRow("Video delay", formatSeconds(state.latencySeconds)) { openDialog(SettingsDialog.LATENCY) }
-    SettingsSwitchRow("CBR encoding", settings.isCbrEncoding, { isOn -> updateSettings { it.copy(isCbrEncoding = isOn) } },
-        note = NOT_ACTIVE_NOTE)
-    SettingsSection("Audio")
-    SettingsRow("Channels", settings.channels.label, NOT_ACTIVE_NOTE) { openDialog(SettingsDialog.CHANNELS) }
-    SettingsSection("Return audio (IFB)")
-    SettingsSwitchRow("IFB", settings.isIfbEnabled, { isOn -> updateSettings { it.copy(isIfbEnabled = isOn) } }, note = NOT_ACTIVE_NOTE)
-    SettingsSwitchRow("IFB low delay", settings.isIfbLowDelay, { isOn -> updateSettings { it.copy(isIfbLowDelay = isOn) } }, note = NOT_ACTIVE_NOTE)
-    SettingsRow("IFB volume", "${settings.ifbVolume}", NOT_ACTIVE_NOTE) { openDialog(SettingsDialog.IFB_VOLUME) }
-}
-
-@Composable
-private fun MetadataPage(metadata: StreamMetadata, onChange: (StreamMetadata) -> Unit) {
-    SettingsSwitchRow(
-        title = "Ask before going live",
-        isChecked = metadata.isPromptOnStart,
-        onCheckedChange = { onChange(metadata.copy(isPromptOnStart = it)) },
-        value = "Show this form each time you tap Go live"
-    )
-    SettingsSwitchRow(
-        title = "Send with the live stream",
-        isChecked = metadata.isEnabled,
-        onCheckedChange = { onChange(metadata.copy(isEnabled = it)) }
-    )
-    SettingsSection("Fields")
-    // Same flow as the tag popup: read-only until Edit, changes stay a draft until Save.
-    var isEditing by remember { mutableStateOf(!metadata.hasContent()) }
-    var draft by remember { mutableStateOf(metadata) }
-    if (isEditing) {
-        MetadataForm(draft, metadata.isEnabled, { draft = it }, Modifier.padding(vertical = 12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { isEditing = false }) { Text("Cancel", color = InfoBlue) }
-            Button(
-                onClick = {
-                    onChange(metadata.withFieldsFrom(draft))
-                    isEditing = false
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = InfoBlue)
-            ) { Text("Save") }
+        user?.tenants?.takeIf { it.isNotEmpty() }?.let { tenants ->
+            InfoLine("Workspaces", tenants.joinToString { it.name })
         }
-    } else {
-        MetadataSummary(metadata, Modifier.padding(vertical = 12.dp))
-        OutlinedButton(onClick = {
-            draft = metadata
-            isEditing = true
-        }) { Text("Edit", color = InfoBlue) }
+        user?.organization?.let { InfoLine("Organization", it) }
+        InfoLine("Streaming time", formatTimeLeft(timeLeftSeconds))
+    }
+}
+
+/** Quality, delay and codec, the same choices as the camera's Stream settings panel. */
+@Composable
+private fun StreamCard(state: StreamerUiState, update: ((StreamerUiState) -> StreamerUiState) -> Unit, updateSettings: SettingsUpdate) {
+    val format = state.videoFormat
+    val settings = state.settings
+    SettingsCard("Stream", Icons.Filled.Videocam) {
+        SettingsChoiceRow("Size", VIDEO_SIZES, format.label, { it }, { size -> update { it.copy(videoFormat = format.withSize(size)) } })
+        SettingsChoiceRow("Frame rate", formatsOfSize(format.label), format, { it.rateText }, { choice -> update { it.copy(videoFormat = choice) } },
+            note = format.description())
+        SettingsChoiceRow("Stream delay", LATENCY_OPTIONS_SECONDS, state.latencySeconds, { "${it.toInt()}s" },
+            { seconds -> update { it.copy(latencySeconds = seconds) } })
+        SettingsChoiceRow("Codec", VideoCodec.entries, settings.codec, { it.label }, { codec -> updateSettings { it.copy(codec = codec) } })
+        SettingsSwitchRow("Constant bitrate (CBR)", settings.isCbrEncoding, { isOn -> updateSettings { it.copy(isCbrEncoding = isOn) } },
+            note = NOT_ACTIVE_NOTE)
+        SettingsChoiceRow("Audio channels", AudioChannels.entries, settings.channels, { it.label },
+            { channels -> updateSettings { it.copy(channels = channels) } }, note = NOT_ACTIVE_NOTE)
     }
 }
 
 @Composable
-private fun NetworkPage(
+private fun CameraCard(settings: StreamerSettings, updateSettings: SettingsUpdate) {
+    SettingsCard("Camera", Icons.Outlined.CameraAlt) {
+        SettingsChoiceRow("Orientation", ORIENTATION_LABELS.keys.toList(), settings.previewOrientation, { ORIENTATION_LABELS.getValue(it) },
+            { orientation -> updateSettings { it.copy(previewOrientation = orientation) } })
+        SettingsChoiceRow("Mirror preview", PreviewMirroring.entries, settings.previewMirroring, { MIRRORING_LABELS.getValue(it) },
+            { mirroring -> updateSettings { it.copy(previewMirroring = mirroring) } })
+        SettingsSwitchRow("Double-tap to hide controls", settings.isDoubleTapHidesControls,
+            { isOn -> updateSettings { it.copy(isDoubleTapHidesControls = isOn) } })
+    }
+}
+
+@Composable
+private fun MetadataCard(metadata: StreamMetadata, onChange: (StreamMetadata) -> Unit) {
+    SettingsCard("Metadata", Icons.Filled.Sell) {
+        SettingsSwitchRow("Send with the live stream", metadata.isEnabled, { onChange(metadata.copy(isEnabled = it)) })
+        // Same flow as the tag popup: read-only until Edit, changes stay a draft until Save.
+        var isEditing by remember { mutableStateOf(!metadata.hasContent()) }
+        var draft by remember { mutableStateOf(metadata) }
+        if (isEditing) {
+            MetadataForm(draft, metadata.isEnabled, { draft = it })
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { isEditing = false }) { Text("Cancel", color = InfoBlue) }
+                Button(
+                    onClick = {
+                        onChange(metadata.withFieldsFrom(draft))
+                        isEditing = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = InfoBlue)
+                ) { Text("Save") }
+            }
+        } else {
+            MetadataSummary(metadata)
+            OutlinedButton(onClick = {
+                draft = metadata
+                isEditing = true
+            }) { Text("Edit", color = InfoBlue) }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionsCard(
     state: StreamerUiState,
     update: ((StreamerUiState) -> StreamerUiState) -> Unit,
-    updateSettings: SettingsUpdate,
-    openDialog: (SettingsDialog) -> Unit
+    updateSettings: SettingsUpdate
 ) {
     val settings = state.settings
-    SettingsSection("Connections")
-    state.links.filter { it.kind != LinkKind.INTERNET }.forEach { link ->
-        SettingsSwitchRow(link.kind.label, link.isActive, { isOn ->
-            update { current ->
-                current.copy(links = current.links.map { if (it.kind == link.kind) it.copy(isActive = isOn) else it })
+    SettingsCard("Connections", Icons.Filled.Wifi) {
+        state.links.filter { it.kind != LinkKind.INTERNET }.forEach { link ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    when (link.kind) {
+                        LinkKind.WIFI -> Icons.Filled.Wifi
+                        LinkKind.CELLULAR -> Icons.Filled.CellTower
+                        else -> Icons.Filled.Cable
+                    },
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 12.dp).size(20.dp)
+                )
+                Box(Modifier.weight(1f)) {
+                    SettingsSwitchRow(link.kind.label, link.isActive, { isOn ->
+                        update { current -> current.copy(links = current.links.map { if (it.kind == link.kind) it.copy(isActive = isOn) else it }) }
+                    })
+                }
             }
-        })
+        }
+        SettingsSwitchRow("Bonding", settings.isBondingEnabled, { isOn -> updateSettings { it.copy(isBondingEnabled = isOn) } },
+            value = "Combine connections into one stream", note = NOT_ACTIVE_NOTE)
+        SettingsStepperRow("Total bandwidth", settings.totalBandwidthKbps, BANDWIDTH_RANGE_KBPS, BANDWIDTH_STEP_KBPS, "kbps",
+            { value -> updateSettings { it.copy(totalBandwidthKbps = value) } }, note = NOT_ACTIVE_NOTE)
+        SettingsStepperRow("Cellular bandwidth", settings.cellularBandwidthKbps, BANDWIDTH_RANGE_KBPS, BANDWIDTH_STEP_KBPS, "kbps",
+            { value -> updateSettings { it.copy(cellularBandwidthKbps = value) } }, note = NOT_ACTIVE_NOTE)
+        SettingsStepperRow("Wi-Fi bandwidth", settings.wifiBandwidthKbps, BANDWIDTH_RANGE_KBPS, BANDWIDTH_STEP_KBPS, "kbps",
+            { value -> updateSettings { it.copy(wifiBandwidthKbps = value) } }, note = NOT_ACTIVE_NOTE)
     }
-    SettingsSwitchRow("Bonding", settings.isBondingEnabled, { isOn -> updateSettings { it.copy(isBondingEnabled = isOn) } },
-        value = "Combine connections into one stream", note = NOT_ACTIVE_NOTE)
-    SettingsSection("Bandwidth limits")
-    SettingsRow("Total", "${settings.totalBandwidthKbps} kbps", NOT_ACTIVE_NOTE) { openDialog(SettingsDialog.TOTAL_BANDWIDTH) }
-    SettingsRow("Cellular", "${settings.cellularBandwidthKbps} kbps", NOT_ACTIVE_NOTE) { openDialog(SettingsDialog.CELLULAR_BANDWIDTH) }
-    SettingsRow("Wi-Fi", "${settings.wifiBandwidthKbps} kbps", NOT_ACTIVE_NOTE) { openDialog(SettingsDialog.WIFI_BANDWIDTH) }
-    SettingsSection("Other")
-    SettingsRow("Location sharing", settings.locationSharing.label, NOT_ACTIVE_NOTE) { openDialog(SettingsDialog.LOCATION) }
-    SettingsRow("Server", settings.serverUrl.ifBlank { "Default" }, NOT_ACTIVE_NOTE) { openDialog(SettingsDialog.SERVER_URL) }
+}
+
+/** IFB: the studio talking back into the reporter's earpiece. */
+@Composable
+private fun ReturnAudioCard(settings: StreamerSettings, updateSettings: SettingsUpdate) {
+    SettingsCard("Return audio (IFB)", Icons.Filled.Headphones) {
+        SettingsSwitchRow("Return audio", settings.isIfbEnabled, { isOn -> updateSettings { it.copy(isIfbEnabled = isOn) } },
+            value = "Hear the studio in your earpiece", note = NOT_ACTIVE_NOTE)
+        SettingsSwitchRow("Low delay", settings.isIfbLowDelay, { isOn -> updateSettings { it.copy(isIfbLowDelay = isOn) } }, note = NOT_ACTIVE_NOTE)
+        SettingsStepperRow("Volume", settings.ifbVolume, 0..10, 1, "", { value -> updateSettings { it.copy(ifbVolume = value) } }, note = NOT_ACTIVE_NOTE)
+    }
 }
 
 @Composable
-private fun AdvancedPage(
-    state: StreamerUiState,
-    updateSettings: SettingsUpdate,
-    openDialog: (SettingsDialog) -> Unit,
-    onOpenLogs: () -> Unit
-) {
-    val settings = state.settings
-    SettingsSection("Preview")
-    SettingsRow("Orientation", settings.previewOrientation.label) { openDialog(SettingsDialog.ORIENTATION) }
-    SettingsRow("Mirroring", settings.previewMirroring.label) { openDialog(SettingsDialog.MIRRORING) }
-    SettingsSwitchRow("Double tap hides controls", settings.isDoubleTapHidesControls,
-        { isOn -> updateSettings { it.copy(isDoubleTapHidesControls = isOn) } })
-    SettingsSection("Recordings")
-    SettingsRow("File prefix", state.filePrefix, NOT_ACTIVE_NOTE) { openDialog(SettingsDialog.FILE_PREFIX) }
-    SettingsRow("Time in file names", settings.filenameTime.label, NOT_ACTIVE_NOTE) { openDialog(SettingsDialog.FILENAME_TIME) }
-    SettingsSection("Device")
-    SettingsSwitchRow("Audio pass-through", settings.isAudioPassThrough,
-        { isOn -> updateSettings { it.copy(isAudioPassThrough = isOn) } }, note = NOT_ACTIVE_NOTE)
-    SettingsSwitchRow("Tally light", settings.isTallyLight,
-        { isOn -> updateSettings { it.copy(isTallyLight = isOn) } }, value = "Flash light while live", note = NOT_ACTIVE_NOTE)
-    SettingsRow("System logs", onClick = onOpenLogs)
+private fun RecordingsCard(state: StreamerUiState, updateSettings: SettingsUpdate, onEditPrefix: () -> Unit) {
+    SettingsCard("Recordings", Icons.Filled.VideoLibrary) {
+        SettingsRow("File prefix", state.filePrefix, NOT_ACTIVE_NOTE, onEditPrefix)
+        SettingsChoiceRow("Time in file names", FilenameTime.entries, state.settings.filenameTime, { it.label },
+            { time -> updateSettings { it.copy(filenameTime = time) } }, note = NOT_ACTIVE_NOTE)
+    }
 }
 
 @Composable
-private fun LogsPage(settings: StreamerSettings, openDialog: (SettingsDialog) -> Unit) {
-    SettingsRow("Severity", settings.logSeverity.label, NOT_ACTIVE_NOTE) { openDialog(SettingsDialog.LOG_SEVERITY) }
-    // shortcut: no log store yet, wire these when logging to file lands
-    SettingsRow("Clear logs", note = NOT_ACTIVE_NOTE) {}
-    SettingsRow("Report an issue", note = NOT_ACTIVE_NOTE) {}
+private fun DeviceCard(settings: StreamerSettings, updateSettings: SettingsUpdate, onEditServer: () -> Unit) {
+    SettingsCard("Device", Icons.Filled.Tune) {
+        SettingsChoiceRow("Share location", LocationSharing.entries, settings.locationSharing, { it.label },
+            { sharing -> updateSettings { it.copy(locationSharing = sharing) } }, note = NOT_ACTIVE_NOTE)
+        SettingsRow("Server", settings.serverUrl.ifBlank { "Default" }, NOT_ACTIVE_NOTE, onEditServer)
+        SettingsSwitchRow("Audio pass-through", settings.isAudioPassThrough,
+            { isOn -> updateSettings { it.copy(isAudioPassThrough = isOn) } }, note = NOT_ACTIVE_NOTE)
+        SettingsSwitchRow("Tally light", settings.isTallyLight, { isOn -> updateSettings { it.copy(isTallyLight = isOn) } },
+            value = "Flash the light while live", note = NOT_ACTIVE_NOTE)
+    }
 }
 
 @Composable
-private fun AccountPage(user: User?, timeLeftSeconds: Int) {
-    SettingsSection("Account")
-    InfoLine("Signed in as", user?.username ?: "Not signed in")
-    user?.email?.let { InfoLine("Email", it) }
-    user?.organization?.let { InfoLine("Organization", it) }
-    user?.tenants?.takeIf { it.isNotEmpty() }?.let { tenants -> InfoLine("Workspaces", tenants.joinToString { it.name }) }
-    SettingsSection("Plan")
-    InfoLine("Streaming time", formatTimeLeft(timeLeftSeconds))
-    SettingsSection("This device")
-    InfoLine("Device", "${Build.MANUFACTURER} ${Build.MODEL}")
+private fun LogsCard(settings: StreamerSettings, updateSettings: SettingsUpdate) {
+    SettingsCard("Logs", Icons.Filled.Terminal) {
+        SettingsChoiceRow("Detail", LogSeverity.entries, settings.logSeverity, { it.label },
+            { severity -> updateSettings { it.copy(logSeverity = severity) } }, note = NOT_ACTIVE_NOTE)
+        // shortcut: no log store yet, wire these when logging to file lands
+        SettingsRow("Clear logs", note = NOT_ACTIVE_NOTE) {}
+        SettingsRow("Report an issue", note = NOT_ACTIVE_NOTE) {}
+    }
 }
 
 @SuppressLint("HardwareIds")
 @Composable
-private fun AboutPage() {
+private fun AboutFooter() {
     val context = LocalContext.current
     val versionName = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    InfoLine("App", "CloudReel Streamer")
-    InfoLine("Version", versionName ?: "-")
-    InfoLine("Device ID", Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "-")
+    val deviceId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "-"
+    Text(
+        "CloudReel Streamer ${versionName ?: ""}\n${Build.MANUFACTURER} ${Build.MODEL} · Device ID $deviceId",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        textAlign = TextAlign.Center
+    )
 }
 
 @Composable
 private fun InfoLine(title: String, value: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-private fun formatSeconds(seconds: Float) = "${seconds.toString().removeSuffix(".0")} sec"
-
-@Composable
-private fun SettingsDialogHost(
-    dialog: SettingsDialog,
-    state: StreamerUiState,
-    update: ((StreamerUiState) -> StreamerUiState) -> Unit,
-    updateSettings: SettingsUpdate,
-    onDismiss: () -> Unit
-) {
-    val settings = state.settings
-    when (dialog) {
-        SettingsDialog.VIDEO_FORMAT -> ChoiceDialog("Video format", VideoFormat.entries, state.videoFormat, { it.displayName },
-            { choice -> update { it.copy(videoFormat = choice) } }, onDismiss)
-        SettingsDialog.LATENCY -> ChoiceDialog("Video delay", LATENCY_OPTIONS_SECONDS, state.latencySeconds, ::formatSeconds,
-            { choice -> update { it.copy(latencySeconds = choice) } }, onDismiss)
-        SettingsDialog.CHANNELS -> ChoiceDialog("Channels", AudioChannels.entries, settings.channels, { it.label },
-            { choice -> updateSettings { it.copy(channels = choice) } }, onDismiss)
-        SettingsDialog.IFB_VOLUME -> NumberDialog("IFB volume", settings.ifbVolume, 0..10, 1, "",
-            { value -> updateSettings { it.copy(ifbVolume = value) } }, onDismiss)
-        SettingsDialog.TOTAL_BANDWIDTH -> NumberDialog("Total bandwidth", settings.totalBandwidthKbps, BANDWIDTH_RANGE_KBPS,
-            BANDWIDTH_STEP_KBPS, "kbps", { value -> updateSettings { it.copy(totalBandwidthKbps = value) } }, onDismiss)
-        SettingsDialog.CELLULAR_BANDWIDTH -> NumberDialog("Cellular bandwidth", settings.cellularBandwidthKbps, BANDWIDTH_RANGE_KBPS,
-            BANDWIDTH_STEP_KBPS, "kbps", { value -> updateSettings { it.copy(cellularBandwidthKbps = value) } }, onDismiss)
-        SettingsDialog.WIFI_BANDWIDTH -> NumberDialog("Wi-Fi bandwidth", settings.wifiBandwidthKbps, BANDWIDTH_RANGE_KBPS,
-            BANDWIDTH_STEP_KBPS, "kbps", { value -> updateSettings { it.copy(wifiBandwidthKbps = value) } }, onDismiss)
-        SettingsDialog.LOCATION -> ChoiceDialog("Location sharing", LocationSharing.entries, settings.locationSharing, { it.label },
-            { choice -> updateSettings { it.copy(locationSharing = choice) } }, onDismiss)
-        SettingsDialog.SERVER_URL -> TextDialog("Server", settings.serverUrl,
-            { value -> updateSettings { it.copy(serverUrl = value) } }, onDismiss)
-        SettingsDialog.ORIENTATION -> ChoiceDialog("Orientation", PreviewOrientation.entries, settings.previewOrientation, { it.label },
-            { choice -> updateSettings { it.copy(previewOrientation = choice) } }, onDismiss)
-        SettingsDialog.MIRRORING -> ChoiceDialog("Mirroring", PreviewMirroring.entries, settings.previewMirroring, { it.label },
-            { choice -> updateSettings { it.copy(previewMirroring = choice) } }, onDismiss)
-        SettingsDialog.FILENAME_TIME -> ChoiceDialog("Time in file names", FilenameTime.entries, settings.filenameTime, { it.label },
-            { choice -> updateSettings { it.copy(filenameTime = choice) } }, onDismiss)
-        SettingsDialog.FILE_PREFIX -> TextDialog("File prefix", state.filePrefix, { typed ->
-            val cleaned = typed.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(MAX_FILE_PREFIX_LENGTH)
-            if (cleaned.isNotEmpty()) update { it.copy(filePrefix = cleaned) }
-        }, onDismiss)
-        SettingsDialog.LOG_SEVERITY -> ChoiceDialog("Severity", LogSeverity.entries, settings.logSeverity, { it.label },
-            { choice -> updateSettings { it.copy(logSeverity = choice) } }, onDismiss)
+    Column {
+        Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
     }
 }

@@ -1,5 +1,6 @@
 package com.cloudreel.mobile.ui.streamer
 
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -11,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
@@ -68,7 +71,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -84,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -95,15 +98,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.cloudreel.mobile.theme.CRMagenta
 import com.cloudreel.mobile.theme.ErrorRed
 import com.cloudreel.mobile.theme.SuccessGreen
 import com.cloudreel.mobile.theme.WarningAmber
 import com.cloudreel.mobile.ui.components.CloudReelTopBar
+import kotlin.math.roundToInt
+
+// The floating self tile starts above the bottom bar and is dragged only between the bars, so it never covers a button.
+private val FLOATING_TOP_GAP = 64.dp
+private val FLOATING_BOTTOM_GAP = 112.dp
+private val FLOATING_EDGE_GAP = 12.dp
 
 private val AvatarColors = listOf(Color(0xFF7928CA), Color(0xFF3031CB), Color(0xFF0E7490), Color(0xFFB45309), Color(0xFF15803D), Color(0xFFBE185D))
 
@@ -124,7 +136,7 @@ private fun Modifier.inCell(cell: FrameCell, frame: DpSize) = this
 /**
  * The meeting gallery: "You" first, then everyone else, in tiles that rearrange as people join or leave.
  * [selfPreview] draws the camera; it is always called from this one place so the preview view is never re-parented.
- * [onGuestTap] is null when tiles do nothing (guests can't manage others).
+ * [onGuestTap] runs on a tap on someone else's tile.
  */
 @Composable
 fun MeetingGallery(
@@ -132,48 +144,79 @@ fun MeetingGallery(
     isLandscape: Boolean,
     isSelfSpeaking: Boolean,
     isScreenSharing: Boolean,
-    onGuestTap: ((Guest) -> Unit)?,
+    onGuestTap: (Guest) -> Unit,
     onBackgroundTap: () -> Unit,
     selfPreview: @Composable (Modifier) -> Unit
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
         val frame = programFrameSize(maxWidth, maxHeight, isLandscape)
         Box(modifier = Modifier.align(Alignment.Center).size(frame).background(Color(0xFF0E0E12))) {
+            // With one other person they fill the screen and you float in a small tile you can drag, as in Meet or FaceTime.
+            val isSelfFloating = state.guests.size == 1
             val cells = galleryCells(state.guests.size + 1, isLandscape)
+            val guestCells = if (isSelfFloating) listOf(FrameCell(0f, 0f, 1f, 1f)) else cells.drop(1)
             val selfCell = cells.first()
-            val isSelfCompact = selfCell.width < 0.34f || selfCell.height < 0.34f
-            selfPreview(Modifier.inCell(selfCell, frame))
-            if (state.isCameraOff || isScreenSharing) {
-                Box(
-                    modifier = Modifier
-                        .inCell(selfCell, frame)
-                        .background(Color(0xFF16161D))
-                        .pointerInput(Unit) { detectTapGestures(onTap = { onBackgroundTap() }) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isScreenSharing) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.AutoMirrored.Filled.ScreenShare, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (isSelfCompact) 24.dp else 40.dp))
-                            if (!isSelfCompact) Text("You're sharing your screen", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+            val isSelfCompact = isSelfFloating || selfCell.width < 0.34f || selfCell.height < 0.34f
+            val floatingSize = if (isLandscape) DpSize(160.dp, 120.dp) else DpSize(108.dp, 144.dp)
+            var floatingOffset by remember(isLandscape) { mutableStateOf(Offset.Zero) }
+            // One container in both layouts, so the camera view is never re-parented.
+            Box(
+                modifier = if (isSelfFloating) {
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = FLOATING_BOTTOM_GAP, end = FLOATING_EDGE_GAP)
+                        .offset { IntOffset(floatingOffset.x.roundToInt(), floatingOffset.y.roundToInt()) }
+                        .size(floatingSize)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                        .pointerInput(frame, floatingSize) {
+                            val maxLeft = (frame.width - floatingSize.width - FLOATING_EDGE_GAP * 2).toPx()
+                            val maxUp = (frame.height - floatingSize.height - FLOATING_TOP_GAP - FLOATING_BOTTOM_GAP).toPx()
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                floatingOffset = Offset(
+                                    (floatingOffset.x + dragAmount.x).coerceIn(-maxLeft, 0f),
+                                    (floatingOffset.y + dragAmount.y).coerceIn(-maxUp, 0f)
+                                )
+                            }
                         }
-                    } else {
-                        InitialsAvatar("You", CRMagenta, if (isSelfCompact) 36.dp else 56.dp)
+                } else {
+                    Modifier.inCell(selfCell, frame)
+                }.zIndex(1f)
+            ) {
+                selfPreview(Modifier.matchParentSize())
+                if (state.isCameraOff || isScreenSharing) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(Color(0xFF16161D))
+                            .pointerInput(Unit) { detectTapGestures(onTap = { onBackgroundTap() }) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isScreenSharing) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.ScreenShare, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (isSelfCompact) 24.dp else 40.dp))
+                                if (!isSelfCompact) Text("You're sharing your screen", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                            }
+                        } else {
+                            InitialsAvatar("You", CRMagenta, if (isSelfCompact) 36.dp else 56.dp)
+                        }
                     }
                 }
-            }
-            // Speaking ring, as in a meeting app: your tile glows green while your mic picks up voice.
-            // Nothing here handles touches, so taps still reach the camera below.
-            Box(Modifier.inCell(selfCell, frame).then(if (isSelfSpeaking) Modifier.border(3.dp, SuccessGreen) else Modifier)) {
-                NameTag(name = "You", isMuted = state.isMicMuted, modifier = Modifier.align(Alignment.BottomStart))
+                // Speaking ring, as in a meeting app: your tile glows green while your mic picks up voice.
+                // Nothing here handles touches, so taps still reach the camera below.
+                Box(Modifier.matchParentSize().then(if (isSelfSpeaking) Modifier.border(3.dp, SuccessGreen) else Modifier)) {
+                    NameTag(name = "You", isMuted = state.isMicMuted, modifier = Modifier.align(Alignment.BottomStart))
+                }
             }
             state.guests.forEachIndexed { index, guest ->
-                val cell = cells[index + 1]
+                val cell = guestCells[index]
                 GuestTile(
                     guest = guest,
                     isCompact = cell.width < 0.34f || cell.height < 0.34f,
                     modifier = Modifier
                         .inCell(cell, frame)
-                        .then(if (onGuestTap != null) Modifier.clickable { onGuestTap(guest) } else Modifier)
+                        .clickable { onGuestTap(guest) }
                 )
             }
         }
@@ -230,7 +273,8 @@ private fun GuestAvatar(guest: Guest, size: Dp = 40.dp) {
 
 /**
  * Meeting controls over the gallery, as in Teams or Zoom. Top: call time, switch camera, people.
- * Bottom: video, mic, then (host only) share and record, and the red end button.
+ * Bottom: camera, mic, then (host only) share, record, and the red leave button.
+ * A REC badge stays on screen while this phone records.
  * The screen-share and waiting-room banners stay visible when the bars hide.
  */
 @Composable
@@ -247,9 +291,11 @@ fun MeetingBars(
     onRecord: () -> Unit,
     onLeave: () -> Unit,
     onAdmit: (Guest) -> Unit,
-    onDeny: (Guest) -> Unit
+    onDeny: (Guest) -> Unit,
+    onHelp: () -> Unit
 ) {
     val topBarAlpha by animateFloatAsState(if (isVisible) 1f else 0f, label = "topBarAlpha")
+    val isRecording = state.recordingFolder != null
     Box(Modifier.fillMaxSize()) {
         Column(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
             // The top bar fades but keeps its space, so the banners below never jump under a finger aimed at People.
@@ -263,13 +309,20 @@ fun MeetingBars(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TopPill {
-                    Icon(Icons.Filled.Schedule, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Text(formatCallTime(callSeconds), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                Box(Modifier.tourTarget(TourStep.MEETING_TIME)) {
+                    TopPill {
+                        Icon(Icons.Filled.Schedule, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Text(formatCallTime(callSeconds), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    }
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onFlip, enabled = isVisible) { Icon(Icons.Filled.Cached, contentDescription = "Switch camera", tint = Color.White) }
-                Box {
+                IconButton(onClick = onHelp, enabled = isVisible, modifier = Modifier.tourTarget(TourStep.MEETING_HELP)) {
+                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help: show the meeting tour", tint = Color.White)
+                }
+                IconButton(onClick = onFlip, enabled = isVisible, modifier = Modifier.tourTarget(TourStep.MEETING_FLIP)) {
+                    Icon(Icons.Filled.Cached, contentDescription = "Switch camera", tint = Color.White)
+                }
+                Box(Modifier.tourTarget(if (state.isHostSession) TourStep.MEETING_PEOPLE_HOST else TourStep.MEETING_PEOPLE)) {
                     TopPill(onClick = if (isVisible) { { onOpenPeople(ParticipantsTab.IN_CALL) } } else null) {
                         Icon(Icons.Filled.Group, contentDescription = "People", tint = Color.White, modifier = Modifier.size(18.dp))
                         Text("${state.guests.size + 1}", style = MaterialTheme.typography.labelLarge, color = Color.White)
@@ -286,7 +339,7 @@ fun MeetingBars(
                 Box(bannerModifier, contentAlignment = Alignment.Center) { ScreenShareBanner(onStop = onToggleScreenShare) }
             }
             state.waitingGuests.firstOrNull()?.let { guest ->
-                Box(bannerModifier, contentAlignment = Alignment.Center) {
+                Box(bannerModifier.tourTarget(TourStep.MEETING_WAITING), contentAlignment = Alignment.Center) {
                     WaitingBanner(
                         guest = guest,
                         othersWaiting = state.waitingGuests.size - 1,
@@ -306,25 +359,44 @@ fun MeetingBars(
                     .padding(horizontal = 8.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Off is a white button with a slashed icon, so red only ever means recording, sharing or leaving.
                 BarButton(
                     icon = if (state.isCameraOff) Icons.Filled.VideocamOff else Icons.Filled.Videocam,
-                    label = "Video",
-                    isRed = state.isCameraOff,
-                    onClick = onToggleVideo
+                    label = "Camera",
+                    isOff = state.isCameraOff,
+                    onClick = onToggleVideo,
+                    tourStep = TourStep.MEETING_CAMERA
                 )
                 BarButton(
                     icon = if (state.isMicMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
                     label = "Mic",
-                    isRed = state.isMicMuted,
-                    onClick = onToggleMic
+                    isOff = state.isMicMuted,
+                    onClick = onToggleMic,
+                    tourStep = TourStep.MEETING_MIC
                 )
                 if (state.isHostSession) {
-                    BarButton(icon = Icons.AutoMirrored.Filled.ScreenShare, label = if (isScreenSharing) "Stop share" else "Share", isRed = isScreenSharing, onClick = onToggleScreenShare)
+                    BarButton(icon = Icons.AutoMirrored.Filled.ScreenShare, label = if (isScreenSharing) "Stop share" else "Share", isRed = isScreenSharing, onClick = onToggleScreenShare, tourStep = TourStep.MEETING_SHARE)
                 }
                 // Host and guests alike record only when they tap it.
-                val isRecording = state.recordingFolder != null
-                BarButton(icon = Icons.Filled.FiberManualRecord, label = if (isRecording) "Stop rec" else "Record", isRed = isRecording, onClick = onRecord)
-                BarButton(icon = Icons.Filled.CallEnd, label = "Leave", isRed = true, onClick = onLeave)
+                BarButton(icon = Icons.Filled.FiberManualRecord, label = if (isRecording) "Stop rec" else "Record", isRed = isRecording, onClick = onRecord, tourStep = TourStep.MEETING_RECORD)
+                BarButton(icon = Icons.Filled.CallEnd, label = "Leave", isRed = true, isWide = true, onClick = onLeave, tourStep = TourStep.MEETING_LEAVE)
+            }
+        }
+        // Stays on screen when the bars hide, so you always know you're recording.
+        if (isRecording) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 14.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ErrorRed)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White))
+                Text("REC", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
     }
@@ -345,7 +417,15 @@ private fun TopPill(onClick: (() -> Unit)? = null, content: @Composable RowScope
 }
 
 @Composable
-private fun RowScope.BarButton(icon: ImageVector, label: String, onClick: () -> Unit, isRed: Boolean = false) {
+private fun RowScope.BarButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    isRed: Boolean = false,
+    isOff: Boolean = false,
+    isWide: Boolean = false,
+    tourStep: TourStep? = null
+) {
     Column(
         modifier = Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -353,11 +433,18 @@ private fun RowScope.BarButton(icon: ImageVector, label: String, onClick: () -> 
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .then(if (tourStep != null) Modifier.tourTarget(tourStep) else Modifier)
+                .size(width = if (isWide) 64.dp else 44.dp, height = 44.dp)
                 .clip(CircleShape)
-                .background(if (isRed) ErrorRed.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.16f)),
+                .background(
+                    when {
+                        isRed -> ErrorRed
+                        isOff -> Color.White
+                        else -> Color.White.copy(alpha = 0.16f)
+                    }
+                ),
             contentAlignment = Alignment.Center
-        ) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp)) }
+        ) { Icon(icon, contentDescription = label, tint = if (isOff) Color.Black else Color.White, modifier = Modifier.size(22.dp)) }
         Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
     }
 }
@@ -444,6 +531,39 @@ fun WaitingBanner(guest: Guest, othersWaiting: Int, onAdmit: () -> Unit, onDeny:
 }
 
 enum class ParticipantsTab { IN_CALL, WAITING, ADD }
+
+/** Shown to a host who is alone in the meeting: people only come in through an invite link. */
+@Composable
+fun InviteCard(onInvite: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .widthIn(max = 360.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.Black.copy(alpha = 0.7f))
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text("You're the only one here", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(
+            "Send people an invite link. They wait until you let them in.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.75f),
+            textAlign = TextAlign.Center
+        )
+        Button(
+            onClick = onInvite,
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+            modifier = Modifier.padding(top = 8.dp)
+        ) {
+            Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Invite people")
+        }
+    }
+}
 
 /**
  * Participants as a full page over the call (the camera keeps running underneath).
@@ -596,7 +716,7 @@ private fun AddParticipant(state: StreamerUiState, viewModel: StreamerViewModel)
                 Text("Join directly", style = MaterialTheme.typography.bodyLarge)
                 Text("Skips the waiting room", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked = isJoiningDirectly, onCheckedChange = { isJoiningDirectly = it })
+            AppSwitch(checked = isJoiningDirectly, onCheckedChange = { isJoiningDirectly = it })
         }
         Button(
             onClick = {
@@ -620,12 +740,12 @@ private fun AddParticipant(state: StreamerUiState, viewModel: StreamerViewModel)
                 Text("Invite link for ${latest.guestName}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text(latest.url, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(latest.url)) }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(latest.url)); viewModel.inviteSent(latest) }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Copy")
                     }
-                    Button(onClick = { shareInvite(context, latest) }, modifier = Modifier.weight(1f)) {
+                    Button(onClick = { shareInvite(context, latest); viewModel.inviteSent(latest) }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Share")
@@ -643,10 +763,10 @@ private fun AddParticipant(state: StreamerUiState, viewModel: StreamerViewModel)
             supportingContent = { Text(invite.url, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingContent = {
                 Row {
-                    IconButton(onClick = { clipboard.setText(AnnotatedString(invite.url)) }) {
+                    IconButton(onClick = { clipboard.setText(AnnotatedString(invite.url)); viewModel.inviteSent(invite) }) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = "Copy link for ${invite.guestName}")
                     }
-                    IconButton(onClick = { shareInvite(context, invite) }) {
+                    IconButton(onClick = { shareInvite(context, invite); viewModel.inviteSent(invite) }) {
                         Icon(Icons.Filled.Share, contentDescription = "Share link for ${invite.guestName}")
                     }
                 }
