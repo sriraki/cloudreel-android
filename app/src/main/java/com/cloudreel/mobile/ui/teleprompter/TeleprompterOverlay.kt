@@ -1,5 +1,18 @@
 package com.cloudreel.mobile.ui.teleprompter
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.view.Surface
@@ -319,13 +332,6 @@ fun TeleprompterText(
                     Color.White
                 )
             }
-            state.countdown?.let { count ->
-                Text(
-                    "$count",
-                    style = TextStyle(color = Color.White, fontSize = 56.sp, fontWeight = FontWeight.Bold, shadow = TextShadow),
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
         }
         // What the script is waiting for, in a small pill under it; nothing while it scrolls.
         val status = when {
@@ -400,3 +406,60 @@ fun teleprompterTextHeight(lines: Int, textSizeSp: Int): Dp {
     val lineHeight = with(density) { (textSizeSp.sp.toPx() * LINE_HEIGHT_FACTOR).toDp() }
     return lineHeight * lines + STATUS_ROW_HEIGHT
 }
+
+/**
+ * The 3-2-1 before the script starts, big in the middle of the screen: each number zooms in and fades as the next one
+ * comes, inside a ring that empties over its second. Nothing when [count] is null.
+ */
+@Composable
+fun TeleprompterCountdown(count: Int?, label: String, modifier: Modifier = Modifier) {
+    AnimatedContent(
+        targetState = count,
+        transitionSpec = {
+            (scaleIn(tween(COUNT_IN_MS, easing = FastOutSlowInEasing), initialScale = 1.8f) + fadeIn(tween(COUNT_IN_MS)))
+                .togetherWith(scaleOut(tween(COUNT_OUT_MS), targetScale = 0.6f) + fadeOut(tween(COUNT_OUT_MS)))
+        },
+        contentAlignment = Alignment.Center,
+        modifier = modifier,
+        label = "countdown"
+    ) { value ->
+        if (value == null) return@AnimatedContent
+        val ring = remember { Animatable(1f) }
+        LaunchedEffect(value) {
+            ring.snapTo(1f)
+            ring.animateTo(0f, tween(durationMillis = 1000, easing = LinearEasing))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, style = TextStyle(color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium, shadow = TextShadow))
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier
+                    .size(COUNTDOWN_SIZE)
+                    .drawBehind {
+                        val stroke = 6.dp.toPx()
+                        drawCircle(Color.Black.copy(alpha = 0.35f))
+                        drawCircle(Color.White.copy(alpha = 0.25f), radius = size.minDimension / 2 - stroke / 2, style = Stroke(stroke))
+                        drawArc(
+                            color = Color.White,
+                            startAngle = -90f,
+                            sweepAngle = 360f * ring.value,
+                            useCenter = false,
+                            topLeft = Offset(stroke / 2, stroke / 2),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            style = Stroke(stroke, cap = StrokeCap.Round)
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "$value",
+                    style = TextStyle(color = Color.White, fontSize = 120.sp, fontWeight = FontWeight.Bold, shadow = TextShadow)
+                )
+            }
+        }
+    }
+}
+
+private val COUNTDOWN_SIZE = 200.dp
+private const val COUNT_IN_MS = 350
+private const val COUNT_OUT_MS = 250

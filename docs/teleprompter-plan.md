@@ -89,7 +89,7 @@ These had no preference given; the plan uses the recommended default unless you 
 - **Web simulator:** mirror the new screens in the same change.
 - **Android 8–10:** keep today's behaviour (app's own folder) rather than asking for the storage permission.
 
-## Built (not committed yet)
+## Built (committed in 8d85642, later changes below)
 
 The first build had a Home section and a full-screen My scripts page. After review it was reworked: there is no separate teleprompter, only an icon on the two camera screens and a drawer.
 
@@ -106,3 +106,10 @@ Files: `ui/teleprompter/` (models, script store, the drawer in `ScriptsSheet.kt`
 Checked on the emulator: the icon above the QR code, the drawer over the live camera and over a meeting, picking a script, the back camera note, the countdown and scroll when going live, pause holding the script, stop sending it back to the top, landscape, and the host's icon, drawer and tap-to-start. Unit tests pass (50).
 
 Still to check on a real phone: which side the lens is on in landscape, pause-when-silent with a real voice, and long scripts at the largest text size.
+
+## After review (not committed yet)
+
+- **Countdown:** the 3-2-1 is now big in the middle of the screen ("Script starts in", 120 sp), each number zooming in inside a ring that empties over its second.
+- **Script position:** in portrait the script sits 16 dp higher, closer to the lens; the quality row moves up with it.
+- **Controls during a take:** with a script on, once a broadcast or recording starts only the picture and the script stay on screen. A double tap brings the controls back (even with "Double tap hides controls" off), and they come back by themselves on Stop.
+- **Recordings:** tapping a clip opens a full-screen preview (play/pause, ±10 s, seek bar, details, Share / Upload / Delete, swipe for the next clip). The list shows a thumbnail with the length, when it was recorded, size and upload status, with Date, Upload and Sort filters. Clips are registered with Android's media index so Files and Gallery show them.

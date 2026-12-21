@@ -76,6 +76,7 @@ import com.cloudreel.mobile.ui.components.rememberCameraPermission
 import com.cloudreel.mobile.ui.components.SecondaryButton
 import com.cloudreel.mobile.ui.teleprompter.ScriptHiddenNote
 import com.cloudreel.mobile.ui.teleprompter.TeleprompterSheet
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterCountdown
 import com.cloudreel.mobile.ui.teleprompter.TeleprompterText
 import com.cloudreel.mobile.ui.teleprompter.TeleprompterSettings
 import com.cloudreel.mobile.ui.teleprompter.TeleprompterState
@@ -361,6 +362,17 @@ private fun CameraContent(
     LaunchedEffect(state.phase) {
         val previous = lastPhase
         lastPhase = state.phase
+        // With a script on, once a broadcast or recording starts only the picture and the script stay on screen; a
+        // double tap brings the controls back, and they come back by themselves when it stops.
+        if (!isMeeting && state.script != null) {
+            val isStarting = state.phase in setOf(StreamPhase.RECORDING, StreamPhase.LIVE) &&
+                previous in setOf(StreamPhase.IDLE, StreamPhase.CONNECTING)
+            if (isStarting && !tour.isRunning) {
+                isOverlayVisible = false
+                viewModel.showMessage("Double-tap the screen to show the controls")
+            }
+            if (state.phase == StreamPhase.IDLE && previous != StreamPhase.IDLE) isOverlayVisible = true
+        }
         if (isMeeting || state.script == null) return@LaunchedEffect
         when (state.phase) {
             StreamPhase.RECORDING, StreamPhase.LIVE -> when (previous) {
@@ -407,8 +419,8 @@ private fun CameraContent(
     // Portrait: how far the quality, camera and mic row moves down to sit under the script.
     val scriptInset = when {
         state.script == null || isLandscape -> 0.dp
-        state.isFrontCamera -> teleprompterTextHeight(scriptLines, teleprompterSettings.textSizeSp)
-        else -> 40.dp
+        state.isFrontCamera -> teleprompterTextHeight(scriptLines, teleprompterSettings.textSizeSp) - SCRIPT_RAISE
+        else -> 40.dp - SCRIPT_RAISE
     }
 
     // ── Actions ───────────────────────────────────────────────────────────────
@@ -558,7 +570,9 @@ private fun CameraContent(
     )
 
     val isPanelOpen = rememberUpdatedState(state.isMoreOpen || isStreamSettingsOpen || selectedTool != null)
-    val toggleOverlays: (() -> Unit)? = if (isDoubleTapEnabled) {
+    // With a script on, the controls start hidden during a broadcast or recording, so a double tap always brings them
+    // back then.
+    val toggleOverlays: (() -> Unit)? = if (isDoubleTapEnabled || (!isMeeting && state.isSessionActive && state.script != null)) {
         { isOverlayVisible = !isOverlayVisible }
     } else {
         null
@@ -705,11 +719,23 @@ private fun CameraContent(
                     else -> "Starts when you record · tap to try it"
                 }
                 scriptPanel(
-                    Modifier.displayCutoutPadding().statusBarsPadding().padding(top = SCRIPT_TOP).then(placement),
+                    Modifier
+                        .displayCutoutPadding()
+                        .statusBarsPadding()
+                        .padding(top = if (isLandscape) SCRIPT_TOP else SCRIPT_TOP - SCRIPT_RAISE)
+                        .then(placement),
                     hint,
                     // The fade reaches up to the top of the screen, behind the status row.
                     140.dp
                 )
+                // The 3-2-1 before the script starts with the broadcast, big in the middle of the screen.
+                if (state.isFrontCamera) {
+                    TeleprompterCountdown(
+                        count = teleprompter.countdown,
+                        label = "Script starts in",
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
             }
 
             AnimatedVisibility(
@@ -861,6 +887,8 @@ private const val TOUR_START_DELAY_MS = 800L
 // The script's place: under the 56dp top bar (plus the controls' 12dp edge), and in landscape clear of the
 // tools column on the left (12 + 48 + 8) or the zoom and shutter columns on the right (12 + 64 + 100 + 8).
 private val SCRIPT_TOP = 68.dp
+// In portrait the script sits a little higher, closer to the lens, reaching just under the top bar's buttons.
+private val SCRIPT_RAISE = 16.dp
 private val SCRIPT_LANDSCAPE_START = 68.dp
 private val SCRIPT_LANDSCAPE_END = 184.dp
 

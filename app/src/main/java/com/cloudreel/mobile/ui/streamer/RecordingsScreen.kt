@@ -1,32 +1,35 @@
 package com.cloudreel.mobile.ui.streamer
 
-import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,15 +41,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
-import com.cloudreel.mobile.theme.ErrorRed
-import com.cloudreel.mobile.theme.SuccessGreen
 import com.cloudreel.mobile.ui.components.ConfirmDialog
 import java.io.File
 
-/** Recordings saved on the phone, one tab per folder. Upload sends a file to the MAM only when the user taps it. */
+/**
+ * Recordings saved on the phone, one tab per folder, with filters for when they were recorded and whether they're
+ * uploaded. Tapping a clip opens the preview; the tick boxes select clips to upload or delete together. Upload sends a
+ * file to the MAM only when the user taps it.
+ */
 @Composable
 fun RecordingsScreen(
     viewModel: StreamerViewModel,
@@ -58,21 +62,26 @@ fun RecordingsScreen(
     var filesPendingDelete by remember { mutableStateOf<Set<File>?>(null) }
 
     var selectedFolder by rememberSaveable { mutableStateOf(RecordingFolder.STREAM_LIVE) }
+    var dateFilter by rememberSaveable { mutableStateOf(DateFilter.ALL) }
+    var uploadFilter by rememberSaveable { mutableStateOf(UploadFilter.ALL) }
+    var sort by rememberSaveable { mutableStateOf(ClipSort.NEWEST) }
+    val filters = ClipFilters(dateFilter, uploadFilter, sort)
+    // The clip open in the preview, as its place in the filtered list; null while the list shows.
+    var previewIndex by rememberSaveable { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(Unit) { viewModel.refreshRecordings() }
 
-    val recordings = state.recordings.filter { it.folder == selectedFolder }
-    val usedBytes = recordings.sumOf { it.sizeBytes }
-    val freeBytes = recordings.firstOrNull()?.file?.parentFile?.usableSpace
+    val now = remember { System.currentTimeMillis() }
+    val folderClips = state.recordings.filter { it.folder == selectedFolder }
+    val durations = state.clipDetails.mapValues { it.value.durationMs }
+    val clips = filterClips(folderClips, durations, filters, now)
+    val usedBytes = folderClips.sumOf { it.sizeBytes }
+    val freeBytes = folderClips.firstOrNull()?.file?.parentFile?.usableSpace
 
-    fun share(file: File) {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "video/mp4"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(sendIntent, "Share recording"))
+    fun clearFilters() {
+        dateFilter = DateFilter.ALL
+        uploadFilter = UploadFilter.ALL
+        sort = ClipSort.NEWEST
     }
 
     Column(
@@ -115,12 +124,48 @@ fun RecordingsScreen(
             }
         }
 
-        if (recordings.isEmpty()) {
+        // Filters: when it was recorded, whether it's uploaded, and the order.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ChoiceChip(
+                label = if (dateFilter == DateFilter.ALL) "Date" else dateFilter.label,
+                choices = DateFilter.entries,
+                selected = dateFilter,
+                choiceLabel = { it.label },
+                onSelect = { dateFilter = it; selectedFiles = emptySet() }
+            )
+            ChoiceChip(
+                label = if (uploadFilter == UploadFilter.ALL) "Upload" else uploadFilter.label,
+                choices = UploadFilter.entries,
+                selected = uploadFilter,
+                choiceLabel = { it.label },
+                onSelect = { uploadFilter = it; selectedFiles = emptySet() }
+            )
+            ChoiceChip(
+                label = sort.label,
+                choices = ClipSort.entries,
+                selected = sort,
+                choiceLabel = { it.label },
+                onSelect = { sort = it }
+            )
+            if (filters != ClipFilters()) {
+                TextButton(onClick = { clearFilters(); selectedFiles = emptySet() }) { Text("Clear") }
+            }
+        }
+
+        if (folderClips.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     text = "No recordings yet. They're saved in Download/CloudReel/${selectedFolder.label}.",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
                 )
             }
             return@Column
@@ -135,13 +180,18 @@ fun RecordingsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Checkbox(
-                checked = selectedFiles.size == recordings.size,
+                checked = clips.isNotEmpty() && selectedFiles.size == clips.size,
+                enabled = clips.isNotEmpty(),
                 onCheckedChange = { isChecked ->
-                    selectedFiles = if (isChecked) recordings.map { it.file }.toSet() else emptySet()
+                    selectedFiles = if (isChecked) clips.map { it.file }.toSet() else emptySet()
                 }
             )
             Text(
-                text = if (selectedFiles.isEmpty()) "${recordings.size} files" else "${selectedFiles.size} selected",
+                text = when {
+                    selectedFiles.isNotEmpty() -> "${selectedFiles.size} selected"
+                    filters.isNarrowing -> "${clips.size} of ${folderClips.size} files"
+                    else -> "${clips.size} files"
+                },
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -158,60 +208,60 @@ fun RecordingsScreen(
             ) { Icon(Icons.Filled.Delete, contentDescription = "Delete selected") }
         }
 
+        if (clips.isEmpty()) {
+            Column(
+                Modifier.fillMaxSize().padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "No recordings match these filters.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(onClick = ::clearFilters) { Text("Clear filters") }
+            }
+            return@Column
+        }
+
         LazyColumn(Modifier.fillMaxSize()) {
-            items(recordings, key = { it.file.name }) { item ->
-                val progress = state.uploadProgress[item.file.name]
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = item.file in selectedFiles,
-                            onCheckedChange = { isChecked ->
-                                selectedFiles = if (isChecked) selectedFiles + item.file else selectedFiles - item.file
-                            }
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(item.file.nameWithoutExtension, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = formatFileSize(item.sizeBytes),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = when {
-                                        progress != null -> "Uploading ${(progress * 100).toInt()}%"
-                                        item.isUploaded -> "Uploaded"
-                                        else -> "Not uploaded"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (item.isUploaded) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        IconButton(
-                            enabled = !item.isUploaded && progress == null,
-                            onClick = { viewModel.uploadRecordings(listOf(item.file)) }
-                        ) { Icon(Icons.Filled.Upload, contentDescription = "Upload ${item.file.nameWithoutExtension}") }
-                        IconButton(onClick = { share(item.file) }) {
-                            Icon(Icons.Filled.Share, contentDescription = "Share ${item.file.nameWithoutExtension}")
-                        }
-                        IconButton(onClick = { filesPendingDelete = setOf(item.file) }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Delete ${item.file.nameWithoutExtension}", tint = ErrorRed)
-                        }
-                    }
-                    if (progress != null) {
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                        )
-                    }
-                    HorizontalDivider()
-                }
+            items(clips, key = { it.file.absolutePath }) { item ->
+                ClipRow(
+                    item = item,
+                    details = state.clipDetails[item.file.absolutePath],
+                    progress = state.uploadProgress[item.file.name],
+                    isChecked = item.file in selectedFiles,
+                    now = now,
+                    onCheckedChange = { isChecked ->
+                        selectedFiles = if (isChecked) selectedFiles + item.file else selectedFiles - item.file
+                    },
+                    onOpen = { previewIndex = clips.indexOf(item) },
+                    onUpload = { viewModel.uploadRecordings(listOf(item.file)) },
+                    onShare = { shareClip(context, item.file) },
+                    onDelete = { filesPendingDelete = setOf(item.file) }
+                )
+                HorizontalDivider()
             }
         }
+    }
+
+    // The last clip in the list was deleted from the preview: back to the list.
+    LaunchedEffect(clips.isEmpty()) { if (clips.isEmpty()) previewIndex = null }
+    previewIndex?.takeIf { clips.isNotEmpty() }?.let { index ->
+        ClipPreview(
+            clips = clips,
+            startIndex = index.coerceIn(0, clips.lastIndex),
+            clipDetails = state.clipDetails,
+            uploadProgress = state.uploadProgress,
+            now = now,
+            onPageChange = { previewIndex = it },
+            onClose = { previewIndex = null },
+            onUpload = { viewModel.uploadRecordings(listOf(it.file)) },
+            onShare = { shareClip(context, it.file) },
+            onDelete = { filesPendingDelete = setOf(it.file) }
+        )
     }
 
     filesPendingDelete?.let { files ->

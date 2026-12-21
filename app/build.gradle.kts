@@ -67,6 +67,8 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.camera.video)
+    // Plays saved recordings in the in-app preview
+    implementation(libs.androidx.media3.exoplayer)
 
     // Microsoft sign-in (OIDC authorization code + PKCE)
     implementation(libs.appauth)

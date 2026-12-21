@@ -209,7 +209,9 @@ data class RecordingItem(
     val file: File,
     val sizeBytes: Long,
     val isUploaded: Boolean,
-    val folder: RecordingFolder
+    val folder: RecordingFolder,
+    /** When the file was last written, which is when the recording ended. */
+    val modifiedAt: Long = 0L
 )
 
 /** A tile's place in the meeting frame, as fractions of the frame's width and height. */
@@ -305,6 +307,8 @@ data class StreamerUiState(
     val audioLevel: Float = 0f,
     val filePrefix: String = "CR",
     val recordings: List<RecordingItem> = emptyList(),
+    /** Length and size of each saved clip, by file path; filled in the background after the list is read. */
+    val clipDetails: Map<String, ClipDetails> = emptyMap(),
     // The folder of the file being recorded right now, null when nothing is.
     val recordingFolder: RecordingFolder? = null,
     val uploadProgress: Map<String, Float> = emptyMap(),

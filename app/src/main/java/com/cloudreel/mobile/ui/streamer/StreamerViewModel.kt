@@ -277,12 +277,26 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
                 dirs.flatMap { dir -> dir.listFiles { file -> file.extension == "mp4" }.orEmpty().map { it to folder } }
             }
             .sortedByDescending { (file, _) -> file.lastModified() }
-            .map { (file, folder) -> RecordingItem(file, file.length(), file.name in uploadedNames, folder) }
+            .map { (file, folder) -> RecordingItem(file, file.length(), file.name in uploadedNames, folder, file.lastModified()) }
         _uiState.update { it.copy(recordings = items) }
+        loadClipDetails(items)
         // Clips saved before the app registered them: once per launch, so Files and Gallery catch up.
         if (!hasSyncedMediaIndex) {
             hasSyncedMediaIndex = true
             syncMediaIndex(items.map { it.file })
+        }
+    }
+
+    private var clipDetailsJob: Job? = null
+
+    /** Reads the length and size of clips not read yet, newest first, so the list and its filters can show them. */
+    private fun loadClipDetails(items: List<RecordingItem>) {
+        clipDetailsJob?.cancel()
+        clipDetailsJob = viewModelScope.launch {
+            items.filter { it.file.absolutePath !in _uiState.value.clipDetails }.forEach { item ->
+                val details = readClipDetails(item.file) ?: return@forEach
+                _uiState.update { it.copy(clipDetails = it.clipDetails + (item.file.absolutePath to details)) }
+            }
         }
     }
 

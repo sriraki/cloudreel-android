@@ -1690,7 +1690,8 @@
     .tp { --lh: 33px; z-index: 4; pointer-events: auto; color: #fff; position: relative; }
     .tp::before { content: ''; position: absolute; left: 0; right: 0; top: -140px; bottom: -24px; pointer-events: none;
       background: linear-gradient(rgba(0,0,0,0.7), rgba(0,0,0,0.5) 75%, transparent); }
-    #cam > .tp { position: absolute; top: 64px; left: 0; right: 0; }
+    /* In portrait the script sits a little higher, closer to the lens (SCRIPT_RAISE in StreamerScreen.kt). */
+    #cam > .tp { position: absolute; top: 48px; left: 0; right: 0; }
     .cam.landscape > .tp { right: auto; left: 68px; width: 50%; top: 64px; }
     .host-bars > .tp { margin: 4px 0 8px; }
     /* In a meeting the top bar has its own fade; the script's stops at its own top edge so the bar isn't dimmed. */
@@ -1703,13 +1704,23 @@
     .tp-arrow { position: absolute; top: calc(var(--lh) * var(--read) + var(--lh) / 2 - 5px); width: 0; height: 0; border: 5px solid transparent; pointer-events: none; }
     .tp-arrow.l { left: 6px; border-left: 6px solid #fff; }
     .tp-arrow.r { right: 6px; border-right: 6px solid #fff; }
-    .tp-count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 56px; font-weight: 800; pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
-    .tp-count:empty { display: none; }
+    /* The 3-2-1 before the script starts, big in the middle of the screen (TeleprompterCountdown). */
+    .tp-countdown { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 10px; color: #fff; pointer-events: none; }
+    .tp-countdown[hidden] { display: none; }
+    .tp-countdown small { font-size: 15px; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,0.6); }
+    .tp-ring { position: relative; width: 150px; height: 150px; border-radius: 50%; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; animation: tpCountIn 0.35s cubic-bezier(0.2, 0, 0, 1); }
+    .tp-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+    .tp-ring circle { fill: none; stroke-width: 5; }
+    .tp-ring .track { stroke: rgba(255,255,255,0.25); }
+    .tp-ring .left { stroke: #fff; stroke-linecap: round; stroke-dasharray: 452; animation: tpRing 1s linear forwards; }
+    .tp-ring b { font-size: 92px; font-weight: 800; line-height: 1; text-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+    @keyframes tpCountIn { from { transform: scale(1.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    @keyframes tpRing { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 452; } }
     .tp-status { display: flex; justify-content: center; height: 30px; align-items: center; position: relative; pointer-events: none; }
     .tp-status span { padding: 4px 10px; border-radius: 12px; background: rgba(0,0,0,0.5); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90%; }
     .tp-status span:empty { display: none; }
-    .tp-note { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 8px 14px; border-radius: 14px; background: rgba(0,0,0,0.6); color: #fff; font-size: 13px; white-space: nowrap; }
-    .cam.script-on:not(.landscape) .cam-extras { top: calc(64px + var(--tp-inset, 0px)); }
+    .tp-note { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 8px 14px; border-radius: 14px; background: rgba(0,0,0,0.6); color: #fff; font-size: 13px; white-space: nowrap; }
+    .cam.script-on:not(.landscape) .cam-extras { top: calc(48px + var(--tp-inset, 0px)); }
     /* On while a script is on screen: the app's blue for a tool that's on (InfoBlue). */
     #camScriptBtn.on, #hbScript.on { background: rgba(59,130,246,0.85); color: #fff; }
     .tp-icon { display: block; }
@@ -1844,10 +1855,75 @@
     .rec-tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--border-device); padding: 0 8px; }
     .rec-tabs button { flex-shrink: 0; padding: 12px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
     .rec-tabs button.on { color: var(--cr-violet); border-bottom-color: var(--cr-violet); }
-    .rec-row { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border-device); font-size: 14px; }
-    .rec-row div { flex: 1; min-width: 0; }
-    .rec-row small { display: block; color: var(--text-muted); font-size: 12px; }
+    /* RecordingsScreen.kt: filters, a bulk bar, and a row per clip; tapping a row opens ClipPreview. */
+    .rec-filters { display: flex; gap: 8px; align-items: center; padding: 8px 12px; overflow-x: auto; }
+    .rec-chip { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 6px 0 12px; border: 1px solid var(--border-device); border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--text-main); }
+    .rec-chip.on { background: #EADDFF; border-color: #EADDFF; color: #21005D; }
+    .rec-chip .material-icons { font-size: 18px; }
+    .rec-chip select { position: absolute; inset: 0; opacity: 0; cursor: pointer; font: inherit; }
+    .rec-clear { flex-shrink: 0; border: 0; background: none; color: #3031CB; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 6px 8px; }
+    .rec-bulk { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 14px; height: 44px; background: var(--surface-device, rgba(127,127,127,0.1)); font-size: 14px; }
+    .rec-bulk:empty { display: none; }
+    .rec-bulk span { flex: 1; }
+    .rec-bulk button, .rec-more { border: 0; background: none; color: inherit; cursor: pointer; padding: 6px; display: flex; }
+    .rec-bulk button:disabled { opacity: 0.35; cursor: default; }
+    .rec-list { flex: 1; overflow-y: auto; }
+    .rec-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px 8px 12px; border-bottom: 1px solid var(--border-device); cursor: pointer; }
+    .rec-row input, .rec-bulk input { width: 18px; height: 18px; flex-shrink: 0; accent-color: #3031CB; cursor: pointer; }
+    .rec-thumb { position: relative; width: 92px; height: 52px; flex-shrink: 0; border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, hsl(var(--hue) 45% 38%), hsl(calc(var(--hue) + 40) 55% 22%)); }
+    .rec-thumb .material-icons { color: #fff; font-size: 22px; background: rgba(0,0,0,0.35); border-radius: 50%; padding: 2px; }
+    .rec-thumb i { position: absolute; right: 4px; bottom: 4px; padding: 1px 4px; border-radius: 4px; background: rgba(0,0,0,0.7); color: #fff; font-size: 10px; font-style: normal; font-weight: 600; }
+    .rec-info { flex: 1; min-width: 0; }
+    .rec-info b { display: block; font-size: 15px; font-weight: 600; }
+    .rec-info small { display: block; color: var(--text-muted); font-size: 12px; }
+    .rec-info small.done { color: var(--cr-success, #10B981); }
+    .rec-info em { display: block; color: var(--text-muted); font-size: 11px; font-style: normal; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rec-progress { height: 3px; margin: -1px 16px 0; background: rgba(48,49,203,0.2); }
+    .rec-progress i { display: block; height: 100%; background: #3031CB; }
     .rec-empty { padding: 32px; text-align: center; color: var(--text-muted); font-size: 14px; }
+    .rec-empty button { margin-top: 12px; height: 36px; padding: 0 16px; border: 1px solid var(--border-device); border-radius: 18px; background: none; color: #3031CB; font: inherit; font-weight: 600; cursor: pointer; }
+    .rec-menu { position: absolute; z-index: 3; min-width: 150px; padding: 6px 0; border-radius: 6px; background: var(--bg-device); box-shadow: 0 4px 16px rgba(0,0,0,0.25); }
+    .rec-menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 16px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+    .rec-menu button:disabled { opacity: 0.4; cursor: default; }
+    .rec-menu .material-icons { font-size: 20px; }
+    .rec-menu .danger { color: var(--cr-error); }
+    .rec-dialog { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.4); }
+    .rec-dialog[hidden] { display: none; }
+    .rec-dialog > div { width: 80%; padding: 20px; border-radius: 20px; background: var(--bg-device); }
+    .rec-dialog b { display: block; font-size: 18px; margin-bottom: 8px; }
+    .rec-dialog p { margin: 0 0 16px; font-size: 14px; color: var(--text-muted); }
+    .rec-dialog nav { display: flex; justify-content: flex-end; gap: 8px; }
+    .rec-dialog button { border: 0; background: none; font: inherit; font-weight: 600; padding: 8px 12px; cursor: pointer; color: #3031CB; }
+    .rec-dialog button.danger { color: var(--cr-error); }
+    /* ClipPreview.kt: the clip full screen with its controls, details and actions; swipe for the next one. */
+    .rec-preview { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: #0B0B0F; color: #fff; }
+    .rec-preview[hidden] { display: none; }
+    .rp-head { display: flex; align-items: center; gap: 6px; padding: 10px 6px; }
+    .rp-head button { border: 0; background: none; color: #fff; cursor: pointer; padding: 6px; display: flex; }
+    .rp-head b { display: block; font-size: 15px; }
+    .rp-head small { display: block; font-size: 12px; color: rgba(255,255,255,0.65); }
+    .rp-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; touch-action: pan-y; user-select: none; }
+    .rp-video { height: 100%; max-width: 100%; aspect-ratio: 9 / 16; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 16px; box-sizing: border-box;
+      background: linear-gradient(160deg, hsl(var(--hue) 45% 40%), hsl(calc(var(--hue) + 40) 55% 18%)); color: rgba(255,255,255,0.55); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .rp-controls { position: absolute; display: flex; align-items: center; gap: 24px; transition: opacity 0.3s; }
+    .rp-stage.quiet .rp-controls { opacity: 0; pointer-events: none; }
+    .rp-controls button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(0,0,0,0.45); color: #fff; cursor: pointer; }
+    .rp-controls button.big { width: 64px; height: 64px; }
+    .rp-controls button.big .material-icons { font-size: 38px; }
+    .rp-seek { padding: 8px 16px 0; }
+    .rp-seek input { width: 100%; accent-color: #fff; }
+    .rp-seek div { display: flex; justify-content: space-between; font-size: 12px; color: rgba(255,255,255,0.65); font-variant-numeric: tabular-nums; }
+    .rp-seek div span:first-child { color: #fff; }
+    .rp-info { padding: 10px 16px 4px; }
+    .rp-info b { display: block; font-size: 17px; margin-bottom: 4px; }
+    .rp-info small { display: block; font-size: 13px; color: rgba(255,255,255,0.65); }
+    .rp-info small.done { color: #10B981; }
+    .rp-actions { display: flex; justify-content: space-evenly; padding: 8px 0 14px; }
+    .rp-actions button { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; color: #fff; font: inherit; font-size: 12px; cursor: pointer; padding: 6px 14px; }
+    .rp-actions button:disabled { cursor: default; }
+    .rp-actions .done { color: #10B981; }
+    .rp-actions .danger { color: #EF4444; }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
@@ -2610,10 +2686,16 @@
                 <span>Recordings</span>
               </div>
               <div class="rec-tabs" id="recTabs"></div>
-              <div class="cs-body" id="recList" style="padding:0;"></div>
+              <div class="rec-filters" id="recFilters"></div>
+              <div class="rec-bulk" id="recBulk"></div>
+              <div class="rec-list" id="recList"></div>
+              <div class="rec-menu" id="recMenu" hidden></div>
+              <div class="rec-dialog" id="recDialog" hidden onclick="if (event.target === this) this.hidden = true"></div>
+              <div class="rec-preview" id="recPreview" hidden></div>
             </div>
             <div class="cam-menu" id="camMenu" hidden></div>
             <div class="tour" id="tour" hidden><div class="tour-hole" id="tourHole"></div><div class="tour-card" id="tourCard" aria-live="polite"></div></div>
+            <div class="tp-countdown" id="tpCountdown" hidden></div>
             <div class="cam-toast" id="camToast"></div>
           </div>
         </div>
@@ -3588,11 +3670,12 @@
       cam.elapsed = 0;
       if (cam.mode === 'live') {
         cam.phase = 'connecting';
-        setTimeout(() => { if (cam.phase === 'connecting') { cam.phase = 'live'; tpReset(); tpPlay(true); camRender(); } }, 1500);
+        setTimeout(() => { if (cam.phase === 'connecting') { cam.phase = 'live'; tpReset(); tpPlay(true); camRender(); camHideForTake(); } }, 1500);
       } else {
         cam.phase = 'recording';
         tpReset();
         tpPlay(true);
+        camHideForTake();
       }
       camStartClock();
       camRender();
@@ -3677,6 +3760,7 @@
     }
     function camStop() {
       if (!host.on) tpReset();
+      document.getElementById('cam').classList.remove('overlays-hidden');
       clearInterval(cam.clock);
       cam.phase = 'idle';
       cam.elapsed = 0;
@@ -3861,8 +3945,15 @@
       camRenderZoom();
     }
 
+    // With a script on, once a broadcast or recording starts only the picture and the script stay on screen (StreamerScreen.kt);
+    // a double tap brings the controls back, and they come back by themselves when it stops.
+    function camHideForTake() {
+      if (host.on || !tp.script || tour.index >= 0) return;
+      document.getElementById('cam').classList.add('overlays-hidden');
+      camToast('Double-tap the screen to show the controls');
+    }
     function camToggleOverlays() {
-      if (!cs.values.doubleTap) return;
+      if (!cs.values.doubleTap && (host.on || cam.phase === 'idle' || !tp.script)) return;
       const isHidden = document.getElementById('cam').classList.toggle('overlays-hidden');
       const hint = document.getElementById('camHint');
       hint.classList.toggle('show', isHidden);
@@ -4364,7 +4455,7 @@
           `<div class="tp-view" onclick="tpToggle()" style="-webkit-mask-image:${mask}; mask-image:${mask}">` +
             `<div class="tp-text" id="tpText" style="font-size:${tp.size}px">` +
             tp.script.body.trim().split(/\n\s*\n/).map(paragraph => `<p>${csEscape(paragraph).replace(/\n/g, '<br>')}</p>`).join('') + '</div></div>' +
-          '<i class="tp-arrow l"></i><i class="tp-arrow r"></i><b class="tp-count" id="tpCount"></b>' +
+          '<i class="tp-arrow l"></i><i class="tp-arrow r"></i>' +
           '<div class="tp-status"><span id="tpStatus"></span></div>';
         tpApply();
       }
@@ -4372,11 +4463,21 @@
       el.style.setProperty('--tp-inset', (isShown ? panel.offsetHeight : 40) + 'px');
       tpUpdate();
     }
+    // The countdown in the middle of the screen: a new ring for each number, so its animation starts again.
+    function tpRenderCountdown() {
+      const box = document.getElementById('tpCountdown');
+      const count = tp.script && cam.front && !host.on ? tp.countdown : 0;
+      box.hidden = !count;
+      if (!count || box.dataset.count === String(count)) { if (!count) box.dataset.count = ''; return; }
+      box.dataset.count = count;
+      box.innerHTML = '<small>Script starts in</small><div class="tp-ring"><svg viewBox="0 0 150 150"><circle class="track" cx="75" cy="75" r="72"/>' +
+        `<circle class="left" cx="75" cy="75" r="72"/></svg><b>${count}</b></div>`;
+    }
     // Under the text, a small pill says what the script is waiting for; nothing while it scrolls.
     function tpUpdate() {
       const status = document.getElementById('tpStatus');
       if (!tp.script || !status) return;
-      document.getElementById('tpCount').textContent = tp.countdown || '';
+      tpRenderCountdown();
       const isRunning = tp.isPlaying || tp.countdown > 0;
       const idleHint = host.on ? 'Tap the script to start'
         : cam.phase !== 'idle' ? 'Tap the script to go on'
@@ -4390,23 +4491,219 @@
     // ── Recordings (RecordingFolder / RecordingsScreen.kt): files under Download/CloudReel, a tab per folder ──
     const REC_FOLDERS = ['Stream live', 'Host sessions', 'Joined meetings', 'Recordings'];
     const recordings = [];
-    let recFolder = 'Stream live';
+    let recFolder = 'Stream live', recSeq = 0;
+    const recFilter = { date: 'all', upload: 'all', sort: 'newest' };
+    const recSelected = new Set();
+    const REC_DATE = [['all', 'Any time'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month']];
+    const REC_UPLOAD = [['all', 'Uploaded or not'], ['not', 'Not uploaded'], ['uploaded', 'Uploaded']];
+    const REC_SORT = [['newest', 'Newest'], ['oldest', 'Oldest'], ['largest', 'Largest'], ['longest', 'Longest']];
+    const recPad = n => String(n).padStart(2, '0');
+    function recClip(folder, startedAt, seconds, uploaded) {
+      const at = new Date(startedAt);
+      const name = `CR_${at.getFullYear()}${recPad(at.getMonth() + 1)}${recPad(at.getDate())}_${recPad(at.getHours())}${recPad(at.getMinutes())}${recPad(at.getSeconds())}`;
+      return { id: ++recSeq, folder, name, at: at.getTime(), seconds: Math.max(1, seconds), sizeMb: Math.max(0.5, seconds * 1.8), uploaded, progress: null, hue: (recSeq * 67) % 360 };
+    }
+    // A few clips so the list and its filters have something to show before anything is recorded here.
+    [['Stream live', 2, 42, false], ['Stream live', 27, 95, true], ['Stream live', 80, 310, false], ['Stream live', 500, 64, true], ['Host sessions', 50, 1260, false]]
+      .forEach(([folder, hoursAgo, seconds, uploaded]) => recordings.push(recClip(folder, Date.now() - hoursAgo * 3600000, seconds, uploaded)));
     function recSave(folder, seconds) {
-      const now = new Date();
-      const stamp = now.getFullYear() + [now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('') + '_' +
-        [now.getHours(), now.getMinutes(), now.getSeconds()].map(n => String(n).padStart(2, '0')).join('');
-      recordings.unshift({ folder, name: `CR_${stamp}`, sizeMb: Math.max(1, seconds * 1.8).toFixed(1) });
+      recordings.unshift(recClip(folder, Date.now() - seconds * 1000, seconds, false));
       camToast(`Saved to Download/CloudReel/${folder}`);
     }
     function recOpen() { recRender(); document.getElementById('recPage').classList.add('open'); }
+    function recLength(seconds) {
+      const s = Math.round(seconds), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+      return h ? `${h}:${recPad(m)}:${recPad(s % 60)}` : `${m}:${recPad(s % 60)}`;
+    }
+    // "Today, 6:05 PM", "Yesterday, 4:10 PM", "Mon 15 Dec, 9:02 AM" (formatClipDate).
+    function recDate(ms) {
+      const at = new Date(ms), now = new Date();
+      const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const daysAgo = Math.round((dayStart(now) - dayStart(at)) / 86400000);
+      const time = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+      const day = daysAgo === 0 ? 'Today' : daysAgo === 1 ? 'Yesterday'
+        : at.toLocaleDateString('en-GB', at.getFullYear() === now.getFullYear() ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }).replace(',', '');
+      return `${day}, ${time}`;
+    }
+    const recStatus = clip => clip.progress !== null ? `Uploading ${clip.progress}%` : clip.uploaded ? 'Uploaded' : 'Not uploaded';
+    // filterClips: by when the recording started, whether it's uploaded, and the order.
+    function recFiltered() {
+      const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const from = { all: -Infinity, today, week: today - ((now.getDay() + 6) % 7) * 86400000, month: new Date(now.getFullYear(), now.getMonth(), 1).getTime() }[recFilter.date];
+      const order = { newest: (a, b) => b.at - a.at, oldest: (a, b) => a.at - b.at, largest: (a, b) => b.sizeMb - a.sizeMb, longest: (a, b) => b.seconds - a.seconds }[recFilter.sort];
+      return recordings.filter(clip => clip.folder === recFolder && clip.at >= from &&
+        (recFilter.upload === 'all' || (recFilter.upload === 'uploaded') === clip.uploaded)).sort(order);
+    }
+    const recIsNarrowing = () => recFilter.date !== 'all' || recFilter.upload !== 'all';
+    function recChip(key, label, choices) {
+      const value = recFilter[key], isDefault = value === choices[0][0];
+      const text = label && isDefault ? label : choices.find(([v]) => v === value)[1];
+      return `<label class="rec-chip ${isDefault ? '' : 'on'}"><span>${text}</span><span class="material-icons">arrow_drop_down</span>` +
+        `<select onchange="recSet('${key}', this.value)">` + choices.map(([v, l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${l}</option>`).join('') + '</select></label>';
+    }
+    function recSet(key, value) { recFilter[key] = value; if (key !== 'sort') recSelected.clear(); recRender(); }
+    function recClearFilters() { Object.assign(recFilter, { date: 'all', upload: 'all', sort: 'newest' }); recSelected.clear(); recRender(); }
     function recRender() {
       document.getElementById('recTabs').innerHTML = REC_FOLDERS.map(folder =>
-        `<button class="${folder === recFolder ? 'on' : ''}" onclick="recFolder='${folder}'; recRender()">${folder}</button>`).join('');
-      const items = recordings.filter(item => item.folder === recFolder);
-      document.getElementById('recList').innerHTML = items.length === 0
+        `<button class="${folder === recFolder ? 'on' : ''}" onclick="recFolder='${folder}'; recSelected.clear(); recRender()">${folder}</button>`).join('');
+      const isChanged = recIsNarrowing() || recFilter.sort !== 'newest';
+      document.getElementById('recFilters').innerHTML = recChip('date', 'Date', REC_DATE) + recChip('upload', 'Upload', REC_UPLOAD) + recChip('sort', null, REC_SORT) +
+        (isChanged ? '<button class="rec-clear" onclick="recClearFilters()">Clear</button>' : '');
+      const inFolder = recordings.filter(clip => clip.folder === recFolder), clips = recFiltered();
+      [...recSelected].forEach(id => { if (!clips.some(clip => clip.id === id)) recSelected.delete(id); });
+      document.getElementById('recBulk').innerHTML = inFolder.length === 0 ? '' :
+        `<input type="checkbox" ${clips.length && recSelected.size === clips.length ? 'checked' : ''} ${clips.length ? '' : 'disabled'} onchange="recSelectAll(this.checked)">` +
+        `<span>${recSelected.size ? recSelected.size + ' selected' : recIsNarrowing() ? `${clips.length} of ${inFolder.length} files` : clips.length + ' files'}</span>` +
+        `<button ${recSelected.size ? '' : 'disabled'} onclick="recUpload([...recSelected]); recSelected.clear(); recRender()" title="Upload selected"><span class="material-icons">upload</span></button>` +
+        `<button ${recSelected.size ? '' : 'disabled'} onclick="recAskDelete([...recSelected])" title="Delete selected"><span class="material-icons">delete</span></button>`;
+      document.getElementById('recList').innerHTML = inFolder.length === 0
         ? `<p class="rec-empty">No recordings yet. They're saved in Download/CloudReel/${recFolder}.</p>`
-        : items.map(item => `<div class="rec-row"><span class="material-icons">movie</span><div>${item.name}<small>${item.sizeMb} MB · Not uploaded</small></div>` +
-          '<span class="material-icons">upload</span><span class="material-icons">share</span><span class="material-icons" style="color:var(--cr-error);">delete</span></div>').join('');
+        : clips.length === 0
+          ? '<div class="rec-empty"><p>No recordings match these filters.</p><button onclick="recClearFilters()">Clear filters</button></div>'
+          : clips.map(clip => `<div class="rec-row" onclick="recOpenPreview(${clip.id})">` +
+              `<input type="checkbox" ${recSelected.has(clip.id) ? 'checked' : ''} onclick="event.stopPropagation()" onchange="recToggle(${clip.id}, this.checked)">` +
+              `<div class="rec-thumb" style="--hue:${clip.hue}"><span class="material-icons">play_arrow</span><i>${recLength(clip.seconds)}</i></div>` +
+              `<div class="rec-info"><b>${recDate(clip.at)}</b><small class="${clip.uploaded ? 'done' : ''}">${formatRecSize(clip.sizeMb)} · ${recStatus(clip)}</small><em>${clip.name}</em></div>` +
+              `<button class="rec-more" onclick="event.stopPropagation(); recOpenMenu(${clip.id}, this)" title="More"><span class="material-icons">more_vert</span></button></div>` +
+              (clip.progress !== null ? `<div class="rec-progress"><i style="width:${clip.progress}%"></i></div>` : '')).join('');
+    }
+    const formatRecSize = mb => mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb >= 1 ? mb.toFixed(1) + ' MB' : Math.round(mb * 1000) + ' KB';
+    function recToggle(id, isOn) { if (isOn) recSelected.add(id); else recSelected.delete(id); recRender(); }
+    function recSelectAll(isOn) { recSelected.clear(); if (isOn) recFiltered().forEach(clip => recSelected.add(clip.id)); recRender(); }
+    // The row's menu: Play, Upload, Share, Delete.
+    function recOpenMenu(id, anchor) {
+      const menu = document.getElementById('recMenu'), page = document.getElementById('recPage');
+      const clip = recordings.find(c => c.id === id);
+      menu.innerHTML = `<button onclick="recCloseMenu(); recOpenPreview(${id})"><span class="material-icons">play_arrow</span>Play</button>` +
+        `<button ${clip.uploaded || clip.progress !== null ? 'disabled' : ''} onclick="recCloseMenu(); recUpload([${id}])"><span class="material-icons">${clip.uploaded ? 'check' : 'upload'}</span>${clip.uploaded ? 'Uploaded' : 'Upload'}</button>` +
+        `<button onclick="recCloseMenu(); recShare()"><span class="material-icons">share</span>Share</button>` +
+        `<button class="danger" onclick="recCloseMenu(); recAskDelete([${id}])"><span class="material-icons">delete</span>Delete</button>`;
+      menu.hidden = false;
+      const pageRect = page.getBoundingClientRect(), rect = anchor.getBoundingClientRect(), scale = pageRect.width / page.offsetWidth;
+      menu.style.left = Math.max(8, (rect.right - pageRect.left) / scale - menu.offsetWidth) + 'px';
+      menu.style.top = Math.min((rect.bottom - pageRect.top) / scale, page.offsetHeight - menu.offsetHeight - 8) + 'px';
+      setTimeout(() => document.addEventListener('click', recCloseMenu, { once: true }));
+    }
+    function recCloseMenu() { document.getElementById('recMenu').hidden = true; }
+    function recShare() { camToast("Opens Android's share sheet"); }
+    // shortcut: simulated upload, as in StreamerViewModel.uploadRecordings
+    function recUpload(ids) {
+      ids.map(id => recordings.find(c => c.id === id)).filter(c => c && !c.uploaded && c.progress === null).forEach(clip => {
+        clip.progress = 0;
+        const timer = setInterval(() => {
+          clip.progress += 10;
+          if (clip.progress >= 100) { clip.progress = null; clip.uploaded = true; clearInterval(timer); }
+          recRender(); recRenderPreview();
+        }, 250);
+      });
+      recRender(); recRenderPreview();
+    }
+    function recAskDelete(ids) {
+      const dialog = document.getElementById('recDialog');
+      dialog.innerHTML = `<div><b>${ids.length === 1 ? 'Delete recording?' : `Delete ${ids.length} recordings?`}</b><p>You can't get it back after this.</p>` +
+        `<nav><button onclick="document.getElementById('recDialog').hidden = true">Cancel</button><button class="danger" onclick="recDelete([${ids}])">Delete</button></nav></div>`;
+      dialog.hidden = false;
+      rp.playing = false; recRenderPreview();
+    }
+    function recDelete(ids) {
+      document.getElementById('recDialog').hidden = true;
+      ids.forEach(id => { const i = recordings.findIndex(c => c.id === id); if (i >= 0) recordings.splice(i, 1); recSelected.delete(id); });
+      if (rp.ids) {
+        rp.ids = rp.ids.filter(id => !ids.includes(id));
+        if (rp.ids.length === 0) recClosePreview(); else recShowClip(Math.min(rp.index, rp.ids.length - 1));
+      }
+      recRender();
+    }
+
+    // ── The preview (ClipPreview.kt): plays the clip, with ±10 s, a seek bar, its details, and Share / Upload / Delete ──
+    // shortcut: the simulator has no real video, so a coloured frame stands in and playback is a clock.
+    const rp = { ids: null, index: 0, pos: 0, playing: false, timer: 0, quietTimer: 0, downX: null };
+    function recOpenPreview(id) {
+      rp.ids = recFiltered().map(clip => clip.id);
+      document.getElementById('recPreview').hidden = false;
+      recShowClip(rp.ids.indexOf(id));
+      clearInterval(rp.timer);
+      rp.timer = setInterval(() => {
+        if (!rp.playing) return;
+        const clip = recordings.find(c => c.id === rp.ids[rp.index]);
+        rp.pos = Math.min(clip.seconds, rp.pos + 0.25);
+        if (rp.pos >= clip.seconds) rp.playing = false;
+        recUpdatePreview();
+      }, 250);
+    }
+    function recClosePreview() {
+      clearInterval(rp.timer); clearTimeout(rp.quietTimer);
+      rp.ids = null; rp.playing = false;
+      document.getElementById('recPreview').hidden = true;
+    }
+    function recShowClip(index) {
+      rp.index = index; rp.pos = 0; rp.playing = true;
+      recRenderPreview();
+      recWake();
+    }
+    function recRenderPreview() {
+      if (!rp.ids) return;
+      const clip = recordings.find(c => c.id === rp.ids[rp.index]);
+      if (!clip) return;
+      document.getElementById('recPreview').innerHTML =
+        `<div class="rp-head"><button onclick="recClosePreview()" title="Back to recordings"><span class="material-icons">arrow_back</span></button>` +
+          `<div><b>${clip.name}</b><small>${rp.index + 1} of ${rp.ids.length} · ${clip.folder}</small></div></div>` +
+        `<div class="rp-stage" id="rpStage" onpointerdown="recPointerDown(event)" onpointerup="recPointerUp(event)">` +
+          `<div class="rp-video" style="--hue:${clip.hue}"><span id="rpClock"></span></div>` +
+          '<div class="rp-controls"><button onclick="recSkip(-10)" title="Back 10 seconds"><span class="material-icons">replay_10</span></button>' +
+          '<button class="big" id="rpPlay" onclick="recTogglePlay()"><span class="material-icons"></span></button>' +
+          '<button onclick="recSkip(10)" title="Forward 10 seconds"><span class="material-icons">forward_10</span></button></div></div>' +
+        `<div class="rp-seek"><input type="range" id="rpSeek" min="0" max="${clip.seconds}" step="0.25" oninput="rp.pos = +this.value; recWake(); recUpdatePreview()">` +
+          `<div><span id="rpPos"></span><span>${recLength(clip.seconds)}</span></div></div>` +
+        `<div class="rp-info"><b>${recDate(clip.at)}</b><small>${recLength(clip.seconds)} · ${formatRecSize(clip.sizeMb)} · 1080p portrait</small>` +
+          `<small class="${clip.uploaded ? 'done' : ''}">${recStatus(clip)}</small></div>` +
+        '<div class="rp-actions"><button onclick="recShare()"><span class="material-icons">share</span>Share</button>' +
+          `<button class="${clip.uploaded ? 'done' : ''}" ${clip.uploaded || clip.progress !== null ? 'disabled' : ''} onclick="recUpload([${clip.id}])"><span class="material-icons">${clip.uploaded ? 'check_circle' : 'upload'}</span>${clip.uploaded ? 'Uploaded' : 'Upload'}</button>` +
+          `<button class="danger" onclick="recAskDelete([${clip.id}])"><span class="material-icons">delete</span>Delete</button></div>`;
+      recUpdatePreview();
+    }
+    function recUpdatePreview() {
+      if (!rp.ids || !document.getElementById('rpSeek')) return;
+      const clip = recordings.find(c => c.id === rp.ids[rp.index]);
+      const hasEnded = rp.pos >= clip.seconds;
+      document.getElementById('rpSeek').value = rp.pos;
+      document.getElementById('rpPos').textContent = recLength(rp.pos);
+      document.getElementById('rpClock').textContent = recLength(rp.pos);
+      document.querySelector('#rpPlay .material-icons').textContent = hasEnded ? 'replay' : rp.playing ? 'pause' : 'play_arrow';
+      document.getElementById('rpPlay').title = hasEnded ? 'Play again' : rp.playing ? 'Pause' : 'Play';
+      if (!rp.playing) document.getElementById('rpStage').classList.remove('quiet');
+    }
+    function recTogglePlay() {
+      const clip = recordings.find(c => c.id === rp.ids[rp.index]);
+      if (rp.pos >= clip.seconds) { rp.pos = 0; rp.playing = true; } else rp.playing = !rp.playing;
+      recWake(); recUpdatePreview();
+    }
+    function recSkip(seconds) {
+      const clip = recordings.find(c => c.id === rp.ids[rp.index]);
+      rp.pos = Math.max(0, Math.min(clip.seconds, rp.pos + seconds));
+      recWake(); recUpdatePreview();
+    }
+    // Controls fade 3 s after the last touch while the clip plays.
+    function recWake() {
+      const stage = document.getElementById('rpStage');
+      if (!stage) return;
+      stage.classList.remove('quiet');
+      clearTimeout(rp.quietTimer);
+      rp.quietTimer = setTimeout(() => { if (rp.playing) stage.classList.add('quiet'); }, 3000);
+    }
+    // Swipe sideways for the next or previous clip; a tap shows or hides the controls.
+    function recPointerDown(event) { rp.downX = event.clientX; }
+    function recPointerUp(event) {
+      if (rp.downX === null) return;
+      const dx = event.clientX - rp.downX;
+      rp.downX = null;
+      if (Math.abs(dx) > 50) {
+        const next = rp.index + (dx < 0 ? 1 : -1);
+        if (next >= 0 && next < rp.ids.length) recShowClip(next);
+      } else if (!event.target.closest('button')) {
+        const stage = document.getElementById('rpStage');
+        if (stage.classList.contains('quiet')) recWake(); else { clearTimeout(rp.quietTimer); stage.classList.add('quiet'); }
+      }
     }
 
     // ── Quality, camera and microphone dropdowns (TopBarMenus.kt) ──
