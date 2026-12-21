@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.QrCode2
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterIcon
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicExternalOn
@@ -91,6 +92,7 @@ enum class TourStep(val title: String, val body: String, val icon: ImageVector) 
     CAMERA("Camera", "Choose the lens. Auto lets zoom switch lenses, wide and ultra wide hold one lens, and Front turns the camera to you.", Icons.Filled.PhotoCamera),
     MICROPHONE("Microphone", "Choose which microphone to use, such as a wired or Bluetooth headset when one is connected.", Icons.Filled.MicExternalOn),
     LEVEL_METER("Sound level", "Your microphone level for left and right. Keep it in the green and yellow; red means it's too loud.", Icons.Filled.GraphicEq),
+    SCRIPT("Teleprompter", "Read a script while you talk. It scrolls at the top, near the lens, and starts when you go live.", TeleprompterIcon),
     RELAY("Add phones", "Other phones can add their mobile data to your broadcast with your relay code. Tap it to show the QR code they scan.", Icons.Filled.QrCode2),
     SETTINGS("Settings", "Metadata, return audio, network and recording options.", Icons.Filled.Settings),
     MORE("More controls", "Flash, focus, exposure, white balance and the grid.", Icons.Filled.GridView),
@@ -103,6 +105,7 @@ enum class TourStep(val title: String, val body: String, val icon: ImageVector) 
     // Meeting screen (Join meeting and Start as Host). The host's tour adds the people, waiting and sharing stops.
     MEETING_TIME("Call time", "How long you've been in the meeting.", Icons.Filled.Schedule),
     MEETING_HELP("Help", "Tap ? anytime to see this tour again.", Icons.AutoMirrored.Filled.HelpOutline),
+    MEETING_SCRIPT("Teleprompter", "Read your script while you talk. It scrolls at the top, near the lens. Tap the text to start or pause it.", TeleprompterIcon),
     MEETING_FLIP("Switch camera", "Switch between your front and back camera.", Icons.Filled.Cached),
     MEETING_PEOPLE("People", "Everyone in the meeting with you.", Icons.Filled.Group),
     MEETING_PEOPLE_HOST("People", "Everyone in the meeting. Tap someone to mute them or remove them, or add more people from here.", Icons.Filled.Group),

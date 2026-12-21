@@ -36,7 +36,10 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,6 +65,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,6 +74,13 @@ import com.cloudreel.mobile.theme.CRMagenta
 import com.cloudreel.mobile.ui.components.GradientButton
 import com.cloudreel.mobile.ui.components.rememberCameraPermission
 import com.cloudreel.mobile.ui.components.SecondaryButton
+import com.cloudreel.mobile.ui.teleprompter.ScriptHiddenNote
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterSheet
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterText
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterSettings
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterState
+import com.cloudreel.mobile.ui.teleprompter.rememberIsLensOnLeft
+import com.cloudreel.mobile.ui.teleprompter.teleprompterTextHeight
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -337,10 +348,74 @@ private fun CameraContent(
         }
     }
 
+    // ── Teleprompter ──────────────────────────────────────────────────────────
+    // Reporters and hosts can read a script near the lens; guests and relay phones never see it.
+    val teleprompter = remember { TeleprompterState() }
+    val isLensOnLeft = rememberIsLensOnLeft()
+    var isScriptSheetOpen by remember { mutableStateOf(false) }
+    // A different script, or the same one edited, starts from its first line.
+    LaunchedEffect(state.script?.id, state.script?.updatedAtMillis) { teleprompter.reset() }
+    // The reporter's script follows the recording: it counts down and scrolls when recording or live starts,
+    // pauses and resumes with it, and goes back to the top when it stops. The host starts it by tapping the text.
+    var lastPhase by remember { mutableStateOf(state.phase) }
+    LaunchedEffect(state.phase) {
+        val previous = lastPhase
+        lastPhase = state.phase
+        if (isMeeting || state.script == null) return@LaunchedEffect
+        when (state.phase) {
+            StreamPhase.RECORDING, StreamPhase.LIVE -> when (previous) {
+                StreamPhase.PAUSED -> teleprompter.play()
+                // A try-out before going live doesn't count: the real take starts from the first line.
+                StreamPhase.IDLE, StreamPhase.CONNECTING -> {
+                    teleprompter.reset()
+                    teleprompter.play(withCountdown = true)
+                }
+                else -> Unit
+            }
+            StreamPhase.PAUSED -> teleprompter.pause()
+            StreamPhase.IDLE -> if (previous != StreamPhase.IDLE) teleprompter.reset()
+            StreamPhase.CONNECTING -> Unit
+        }
+    }
+    // Anyone can use the teleprompter, signed in or not: scripts stay on this phone.
+    fun openScripts() {
+        isScriptSheetOpen = true
+    }
+    val teleprompterSettings = state.settings.teleprompter
+    // Five lines upright, as in a phone teleprompter; three when the phone is sideways.
+    val scriptLines = if (isLandscape) 3 else 5
+    // The script on the front camera; on the back camera a short note in its place, and the script keeps its place.
+    val scriptPanel = @Composable { placement: Modifier, idleHint: String, scrimReachUp: Dp ->
+        state.script?.let { script ->
+            if (state.isFrontCamera) {
+                TeleprompterText(
+                    script = script,
+                    state = teleprompter,
+                    settings = teleprompterSettings,
+                    lines = scriptLines,
+                    audioLevel = state.audioLevel,
+                    isMicMuted = state.isMicMuted,
+                    idleHint = idleHint,
+                    modifier = placement,
+                    scrimReachUp = scrimReachUp
+                )
+            } else {
+                ScriptHiddenNote(placement)
+            }
+        }
+    }
+    // Portrait: how far the quality, camera and mic row moves down to sit under the script.
+    val scriptInset = when {
+        state.script == null || isLandscape -> 0.dp
+        state.isFrontCamera -> teleprompterTextHeight(scriptLines, teleprompterSettings.textSizeSp)
+        else -> 40.dp
+    }
+
     // ── Actions ───────────────────────────────────────────────────────────────
     /** Records this phone's camera and mic into [folder]. A Store clip is the session itself; other kinds run alongside. */
     fun startFileRecording(folder: RecordingFolder) {
-        val isStarted = cameraSession.startRecording(viewModel.newRecordingFile(folder), state.isMicMuted) { event ->
+        val file = viewModel.newRecordingFile(folder)
+        val isStarted = cameraSession.startRecording(file, state.isMicMuted) { event ->
             when (event) {
                 is VideoRecordEvent.Start -> if (folder == RecordingFolder.RECORDINGS) viewModel.onRecordingStarted()
                 is VideoRecordEvent.Status -> {
@@ -349,6 +424,7 @@ private fun CameraContent(
                 }
                 is VideoRecordEvent.Finalize -> viewModel.onRecordingFinished(
                     folder,
+                    file,
                     if (event.hasError()) "Recording failed (code ${event.error})" else null
                 )
                 else -> Unit
@@ -477,7 +553,8 @@ private fun CameraContent(
             selectedTool = null
             viewModel.update { it.copy(isMoreOpen = false) }
             tour.start()
-        }
+        },
+        onOpenScripts = ::openScripts
     )
 
     val isPanelOpen = rememberUpdatedState(state.isMoreOpen || isStreamSettingsOpen || selectedTool != null)
@@ -567,6 +644,22 @@ private fun CameraContent(
                     onHelp = {
                         participantsTab = null
                         tour.start()
+                    },
+                    // Only the host gets the teleprompter in a meeting.
+                    onScript = if (state.isHostSession) ::openScripts else null,
+                    scriptPanel = if (state.isHostSession && state.script != null) {
+                        {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                contentAlignment = when {
+                                    !isLandscape -> Alignment.TopCenter
+                                    isLensOnLeft -> Alignment.TopStart
+                                    else -> Alignment.TopEnd
+                                }
+                            ) { scriptPanel(if (isLandscape) Modifier.fillMaxWidth(0.5f) else Modifier, "Tap the script to start", 0.dp) }
+                        }
+                    } else {
+                        null
                     }
                 )
                 if (state.isHostSession && state.guests.isEmpty() && state.waitingGuests.isEmpty()) {
@@ -598,6 +691,27 @@ private fun CameraContent(
                 )
             }
 
+            // The script sits under the top bar, close to the lens: full width in portrait, on the lens's side in landscape.
+            // It stays when a double tap hides the controls, and the controls' panels open over it.
+            if (state.script != null) {
+                val placement = when {
+                    !isLandscape -> Modifier.align(Alignment.TopCenter)
+                    isLensOnLeft -> Modifier.align(Alignment.TopStart).padding(start = SCRIPT_LANDSCAPE_START).fillMaxWidth(0.5f)
+                    else -> Modifier.align(Alignment.TopEnd).padding(end = SCRIPT_LANDSCAPE_END).fillMaxWidth(0.5f)
+                }
+                val hint = when {
+                    state.isSessionActive -> "Tap the script to go on"
+                    state.mode == StreamMode.LIVE -> "Starts when you go live · tap to try it"
+                    else -> "Starts when you record · tap to try it"
+                }
+                scriptPanel(
+                    Modifier.displayCutoutPadding().statusBarsPadding().padding(top = SCRIPT_TOP).then(placement),
+                    hint,
+                    // The fade reaches up to the top of the screen, behind the status row.
+                    140.dp
+                )
+            }
+
             AnimatedVisibility(
                 visible = isOverlayVisible,
                 enter = fadeIn(),
@@ -614,7 +728,8 @@ private fun CameraContent(
                         zoomRange = lensZoomRange,
                         micInputs = micInputs,
                         isSystemAutoRotate = isSystemAutoRotate,
-                        actions = actions
+                        actions = actions,
+                        scriptInset = scriptInset
                     )
                 }
             }
@@ -662,6 +777,29 @@ private fun CameraContent(
     }
     if (isRelaySheetOpen) {
         RelaySheet(state = state, viewModel = viewModel, onDismiss = { isRelaySheetOpen = false })
+    }
+    // A drawer over the camera rather than a new screen, so the camera and any stream or meeting keep running.
+    if (isScriptSheetOpen) {
+        TeleprompterSheet(
+            current = state.script,
+            settings = teleprompterSettings,
+            onSettingsChange = { changed: TeleprompterSettings ->
+                viewModel.update { it.copy(settings = it.settings.copy(teleprompter = changed)) }
+            },
+            onPick = { script ->
+                viewModel.attachScript(script)
+                isScriptSheetOpen = false
+            },
+            onRemove = {
+                teleprompter.reset()
+                viewModel.detachScript()
+                isScriptSheetOpen = false
+            },
+            // An edit to the script on screen shows at once; a deleted one leaves the screen.
+            onSaved = { saved -> if (saved.id == state.script?.id) viewModel.attachScript(saved) },
+            onDeleted = { id -> if (id == state.script?.id) viewModel.detachScript() },
+            onDismiss = { isScriptSheetOpen = false }
+        )
     }
 }
 
@@ -720,6 +858,11 @@ private const val MEETING_BARS_HIDE_MS = 5000L
 // Just under 1× still counts as the main lens, so a pinch that settles at 0.99× doesn't swap lenses.
 private const val ZOOM_LENS_SWITCH_MARGIN = 0.02f
 private const val TOUR_START_DELAY_MS = 800L
+// The script's place: under the 56dp top bar (plus the controls' 12dp edge), and in landscape clear of the
+// tools column on the left (12 + 48 + 8) or the zoom and shutter columns on the right (12 + 64 + 100 + 8).
+private val SCRIPT_TOP = 68.dp
+private val SCRIPT_LANDSCAPE_START = 68.dp
+private val SCRIPT_LANDSCAPE_END = 184.dp
 
 private tailrec fun Context.findActivity(): ComponentActivity? = when (this) {
     is ComponentActivity -> this

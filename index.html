@@ -1631,6 +1631,88 @@
       background: rgba(0,0,0,0.6); font-size: 11.5px; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 
     /* ── STREAMER SETTINGS (mirrors StreamerSettingsScreen.kt) ── */
+
+    /* Teleprompter (TeleprompterOverlay.kt / ScriptsSheet.kt): the drawer over the camera and the script near the lens. */
+    .app-modal-sheet.tp-sheet { max-height: 88%; display: flex; flex-direction: column; padding: 0 0 8px; color: var(--text-main); }
+    .sp { display: flex; flex-direction: column; gap: 12px; padding: 4px 20px 16px; overflow-y: auto; min-height: 0; }
+    .sp.editing { height: 76vh; max-height: 640px; }
+    .sp-head { display: flex; align-items: center; gap: 8px; }
+    .sp-head > button { border: 0; background: none; color: inherit; cursor: pointer; padding: 6px; display: flex; }
+    .sp-head b { flex: 1; font-size: 20px; }
+    .sp-head .sp-link { color: #3031CB; font: inherit; font-size: 14px; font-weight: 600; padding: 6px 8px; }
+    body.dark .sp-head .sp-link { color: #A5B4FC; }
+    .sp-head .danger { color: var(--cr-error); }
+    .sp-settings { border-radius: 16px; background: rgba(127,127,127,0.1); padding: 4px 16px; }
+    .sp-step { display: flex; align-items: center; min-height: 44px; font-size: 15px; }
+    .sp-step > span { flex: 1; }
+    .sp-step button { border: 0; background: none; color: inherit; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .sp-step button:disabled { opacity: 0.35; cursor: default; }
+    .sp-step b { min-width: 112px; padding: 0 4px; text-align: center; font-size: 14px; white-space: nowrap; }
+    .sp-voice { display: flex; align-items: center; gap: 12px; padding: 6px 0; cursor: pointer; }
+    .sp-voice > div { flex: 1; font-size: 15px; }
+    .sp-voice small { display: block; font-size: 12px; color: var(--text-muted); }
+    .sp-voice i { width: 44px; height: 26px; border-radius: 13px; border: 2px solid var(--text-muted); position: relative; flex-shrink: 0; box-sizing: border-box; }
+    .sp-voice i::after { content: ''; position: absolute; top: 4px; left: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-muted); transition: left 0.15s; }
+    .sp-voice.on i { background: #3031CB; border-color: #3031CB; }
+    .sp-voice.on i::after { left: 20px; background: #fff; }
+    .sp-actions { display: flex; gap: 8px; }
+    .sp-actions button { flex: 1; height: 40px; border-radius: 20px; border: 1px solid var(--border-device); background: none; color: #3031CB; font: inherit; font-size: 14px; font-weight: 600;
+      display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+    body.dark .sp-actions button { color: #A5B4FC; }
+    .sp-actions .material-icons { font-size: 18px; }
+    .sp-msg { margin: 0; font-size: 13px; color: var(--cr-error); }
+    .sp-msg:empty { display: none; }
+    .sp-label { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+    .sp-row { display: flex; align-items: center; gap: 4px; padding: 10px 4px 10px 14px; border-radius: 14px; border: 1px solid var(--border-device); cursor: pointer; }
+    .sp-row.on { border: 2px solid #3031CB; }
+    .sp-row > div { flex: 1; min-width: 0; }
+    .sp-row b, .sp-row p { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sp-row b { font-size: 14px; }
+    .sp-row p { margin: 0; font-size: 12px; color: var(--text-muted); }
+    .sp-row small { font-size: 12px; font-weight: 600; color: #3031CB; }
+    body.dark .sp-row small { color: #A5B4FC; }
+    .sp-row button { border: 0; background: none; color: inherit; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .sp-row button .material-icons { font-size: 20px; }
+    .sp-empty { text-align: center; color: var(--text-muted); font-size: 14px; line-height: 1.45; padding: 24px 16px; }
+    .sp-empty .material-icons { font-size: 36px; display: block; margin-bottom: 8px; }
+    .sp-empty b { display: block; color: var(--text-main); font-size: 16px; margin-bottom: 4px; }
+    .sp-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+    .sp-field.grow { flex: 1; min-height: 160px; }
+    .sp-field input, .sp-field textarea { font: inherit; font-size: 15px; color: var(--text-main); background: none; border: 1px solid var(--border-device); border-radius: 8px; padding: 12px; }
+    .sp-field textarea { flex: 1; resize: none; line-height: 1.45; }
+    .sp-foot { display: flex; align-items: center; gap: 12px; }
+    .sp-foot > div { flex: 1; }
+    .sp-foot b { display: block; font-size: 14px; }
+    .sp-foot small { font-size: 12px; color: var(--text-muted); }
+    .sp-foot button { height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: #3031CB; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    .sp-foot button.outline { background: none; color: #3031CB; }
+    /* The script itself: no card, plain white text straight over the camera, as in a phone teleprompter app. */
+    .tp { --lh: 33px; z-index: 4; pointer-events: auto; color: #fff; position: relative; }
+    .tp::before { content: ''; position: absolute; left: 0; right: 0; top: -140px; bottom: -24px; pointer-events: none;
+      background: linear-gradient(rgba(0,0,0,0.7), rgba(0,0,0,0.5) 75%, transparent); }
+    #cam > .tp { position: absolute; top: 64px; left: 0; right: 0; }
+    .cam.landscape > .tp { right: auto; left: 68px; width: 50%; top: 64px; }
+    .host-bars > .tp { margin: 4px 0 8px; }
+    /* In a meeting the top bar has its own fade; the script's stops at its own top edge so the bar isn't dimmed. */
+    .host-bars > .tp::before { top: 0; }
+    .cam.landscape .host-bars > .tp { width: 50%; }
+    .tp[hidden], .tp-note[hidden] { display: none; }
+    .tp-view { position: relative; overflow: hidden; height: calc(var(--lh) * var(--lines)); cursor: pointer; }
+    .tp-text { position: absolute; left: 22px; right: 22px; top: 0; font-weight: 500; line-height: var(--lh); will-change: transform; text-shadow: 0 1px 6px rgba(0,0,0,0.55); }
+    .tp-text p { margin: 0 0 var(--lh); }
+    .tp-arrow { position: absolute; top: calc(var(--lh) * var(--read) + var(--lh) / 2 - 5px); width: 0; height: 0; border: 5px solid transparent; pointer-events: none; }
+    .tp-arrow.l { left: 6px; border-left: 6px solid #fff; }
+    .tp-arrow.r { right: 6px; border-right: 6px solid #fff; }
+    .tp-count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 56px; font-weight: 800; pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+    .tp-count:empty { display: none; }
+    .tp-status { display: flex; justify-content: center; height: 30px; align-items: center; position: relative; pointer-events: none; }
+    .tp-status span { padding: 4px 10px; border-radius: 12px; background: rgba(0,0,0,0.5); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90%; }
+    .tp-status span:empty { display: none; }
+    .tp-note { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 8px 14px; border-radius: 14px; background: rgba(0,0,0,0.6); color: #fff; font-size: 13px; white-space: nowrap; }
+    .cam.script-on:not(.landscape) .cam-extras { top: calc(64px + var(--tp-inset, 0px)); }
+    /* On while a script is on screen: the app's blue for a tool that's on (InfoBlue). */
+    #camScriptBtn.on, #hbScript.on { background: rgba(59,130,246,0.85); color: #fff; }
+    .tp-icon { display: block; }
     .cs { position: absolute; inset: 0; z-index: 5; display: none; flex-direction: column; background: var(--bg-device); color: var(--text-main); }
     .cs.open { display: flex; }
     .cs-head { display: flex; align-items: center; gap: 6px; padding: 10px 6px; font-size: 17px; font-weight: 700; }
@@ -2426,6 +2508,7 @@
                 <span class="hb-pill" id="hbTimePill"><span class="material-icons">schedule</span><b id="hbTime">00:00</b></span>
                 <span style="flex:1;"></span>
                 <button class="hb-icon" id="hbHelp" onclick="event.stopPropagation(); meetingTourStart()" title="Help: show the meeting tour"><span class="material-icons">help_outline</span></button>
+                <button class="hb-icon host-only" id="hbScript" onclick="tpOpenLibrary()" title="Teleprompter"><span class="material-icons"><svg class="tp-icon" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M12 4H17M12 8H20M12 12H20M12 16H18M12 20H14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 8L8.5 12L3 16Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg></span></button>
                 <button class="hb-icon" id="hbFlip" onclick="camFlip()" title="Switch camera"><span class="material-icons">cached</span></button>
                 <button class="hb-pill" id="hbPeople" onclick="hostOpenSheet('incall')" title="People"><span class="material-icons">group</span><b id="hbPeopleCount">1</b><em id="hbPeopleDot"></em></button>
               </div>
@@ -2448,6 +2531,9 @@
               <div class="host-page-body" id="hostTabBody"></div>
             </div>
             <div class="cam-hint" id="camHint">Double-tap to show controls</div>
+            <!-- The script near the lens (TeleprompterText); in a meeting it moves under the host's top bar and banners -->
+            <div class="tp" id="tpPanel" hidden></div>
+            <div class="tp-note" id="tpNote" hidden>Script hidden on the back camera</div>
             <div class="cam-ui">
               <div class="cam-scrim top"></div>
               <div class="cam-scrim bottom"></div>
@@ -2482,6 +2568,7 @@
                   <button class="cam-btn" id="camMicBtn" onclick="camToggleMic()" title="Mute microphone"><span class="material-icons">mic</span></button>
                   <div class="cam-zoom" id="camZoom" role="slider" aria-label="Zoom" onpointerdown="camZoomDown(event)" onpointermove="camZoomMove(event)" onpointerup="camZoomUp(event)"></div>
                   <div class="cam-more-stack"><div>
+                    <button class="cam-btn" id="camScriptBtn" onclick="tpOpenLibrary()" title="Teleprompter"><span class="material-icons"><svg class="tp-icon" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M12 4H17M12 8H20M12 12H20M12 16H18M12 20H14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 8L8.5 12L3 16Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg></span></button>
                     <button class="cam-btn" id="camRelayBtn" onclick="relaySheetOpen()" title="Add phones to your broadcast"><span class="material-icons">qr_code_2</span></button>
                     <button class="cam-btn" id="camRotateBtn" onclick="camToggleRotate()" title="Rotate screen"><span class="material-icons">screen_rotation</span></button>
                     <button class="cam-btn" id="camSettingsBtn" onclick="csOpen()" title="Settings"><span class="material-icons">settings</span></button>
@@ -2625,6 +2712,10 @@
       </div>
 
       <!-- Use other phones' internet (RelaySheet.kt) -->
+      <!-- The teleprompter drawer (ScriptsSheet.kt), over the camera so the stream or meeting keeps running -->
+      <div class="app-modal-layer bottom-sheet" id="scriptSheetModal" onclick="if (event.target === this) tpSheetClose()">
+        <div class="app-modal-sheet tp-sheet" id="scriptSheetBody"></div>
+      </div>
       <div class="app-modal-layer bottom-sheet" id="relaySheetModal" onclick="if (event.target === this) closeSessionModal('relaySheetModal')">
         <div class="app-modal-sheet host-sheet live-details" id="relaySheetBody"></div>
       </div>
@@ -3467,6 +3558,7 @@
       document.getElementById('camFeed').style.transform = `scale(${Math.max(1, cam.zoom)}) scale(${mirrorX}, ${mirrorY})`;
       camRenderZoom();
       hostRender();
+      tpRender();
     }
 
     function camStartClock() {
@@ -3496,9 +3588,11 @@
       cam.elapsed = 0;
       if (cam.mode === 'live') {
         cam.phase = 'connecting';
-        setTimeout(() => { if (cam.phase === 'connecting') { cam.phase = 'live'; camRender(); } }, 1500);
+        setTimeout(() => { if (cam.phase === 'connecting') { cam.phase = 'live'; tpReset(); tpPlay(true); camRender(); } }, 1500);
       } else {
         cam.phase = 'recording';
+        tpReset();
+        tpPlay(true);
       }
       camStartClock();
       camRender();
@@ -3512,6 +3606,8 @@
 
     function camTogglePause() {
       cam.phase = cam.phase === 'paused' ? (cam.mode === 'live' ? 'live' : 'recording') : 'paused';
+      // The script follows the recording: pause holds it, resume carries on without a countdown.
+      if (cam.phase === 'paused') tpPause(); else tpPlay(false);
       camRender();
     }
 
@@ -3580,6 +3676,7 @@
       camRender();
     }
     function camStop() {
+      if (!host.on) tpReset();
       clearInterval(cam.clock);
       cam.phase = 'idle';
       cam.elapsed = 0;
@@ -4046,6 +4143,250 @@
       host.recordingSince = 0;
     }
 
+    // ── Teleprompter (TeleprompterModels.kt, ScriptsSheet.kt, TeleprompterOverlay.kt) ──
+    // The teleprompter icon (above the QR code on Stream live, in the host's top bar) opens a drawer over the camera.
+    // Scripts stay in this browser like they stay on the phone. Speed is words per minute. Going live, pause and stop
+    // drive the scroll for the reporter; the host taps the text.
+    // The teleprompter's icon (TeleprompterIcon.kt): a play arrow pointing at lines of a script, solid like the other icons.
+    const TP_ICON = '<svg class="tp-icon" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M12 4H17M12 8H20M12 12H20M12 16H18M12 20H14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 8L8.5 12L3 16Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>';
+    const TP_MIN_WPM = 60, TP_MAX_WPM = 220, TP_MIN_SIZE = 18, TP_MAX_SIZE = 36;
+    const TP_SAMPLE = { id: 'sample-evening-bulletin', title: 'Evening bulletin', updatedAt: 0, body:
+      'Good evening and welcome to CloudReel News. Tonight we bring you the top stories from across the city, starting with the new metro line that opened this morning.\n\n' +
+      'Thousands of commuters tried the new trains on day one. Our reporter spoke to passengers at the central station about their first ride, the crowds, and what changes for their daily journey to work.\n\n' +
+      'Coming up after the break: the weather for the weekend, the cricket final, and the events you should not miss. Stay with us.' };
+    const tp = { script: null, isPlaying: false, offset: 0, countdown: 0, isAtEnd: false, isWaiting: false, last: 0, frame: 0, countdownTimer: 0,
+      wpm: 130, size: 26, isVoiceCheck: true, editing: null, builtKey: '', message: '' };
+    try { Object.assign(tp, JSON.parse(localStorage.getItem('cr_tp_settings')) || {}); } catch (error) { /* first visit */ }
+    let tpScripts = (() => { try { const saved = JSON.parse(localStorage.getItem('cr_scripts')); if (Array.isArray(saved)) return saved; } catch (error) { /* none yet */ } return [TP_SAMPLE]; })();
+    const tpStore = () => { try { localStorage.setItem('cr_scripts', JSON.stringify(tpScripts)); } catch (error) { /* private window */ } };
+    const tpStoreSettings = () => { try { localStorage.setItem('cr_tp_settings', JSON.stringify({ wpm: tp.wpm, size: tp.size, isVoiceCheck: tp.isVoiceCheck })); } catch (error) { /* private window */ } };
+    const tpWords = text => (text.trim().match(/\S+/g) || []).length;
+    const tpTime = (words, wpm) => { const seconds = Math.ceil(words * 60 / wpm); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
+    const tpTitle = script => script.title.trim() || script.body.trim().split('\n')[0].slice(0, 40) || 'Untitled script';
+
+    // The drawer: settings, New / Paste / Import, the saved scripts, and the editor in its place. No sign-in needed.
+    function tpOpenLibrary() {
+      tp.editing = null; tp.message = '';
+      tpRenderLibrary();
+      openSessionModal('scriptSheetModal');
+    }
+    // Swiping the drawer away keeps an edit that has words in it.
+    function tpSheetClose() {
+      if (tp.editing) tpEditorBack();
+      closeSessionModal('scriptSheetModal');
+    }
+    function tpNotice(text) {
+      tp.message = text;
+      tpRenderLibrary();
+      setTimeout(() => { if (tp.message === text) { tp.message = ''; tpRenderLibrary(); } }, 2500);
+    }
+    function tpRenderLibrary() {
+      const container = document.getElementById('scriptSheetBody');
+      if (tp.editing) {
+        const edit = tp.editing;
+        container.innerHTML = '<div class="sp editing">' +
+          `<div class="sp-head"><button onclick="tpEditorBack()" title="Back to scripts"><span class="material-icons">arrow_back</span></button><b>${edit.id ? 'Edit script' : 'New script'}</b>` +
+            (edit.id ? '<button class="danger" onclick="tpDelete()" title="Delete script"><span class="material-icons">delete</span></button>' : '') + '</div>' +
+          `<label class="sp-field">Title (optional)<input value="${csEscape(edit.title)}" oninput="tp.editing.title = this.value; tpEditorCount()"></label>` +
+          `<label class="sp-field grow">Script<textarea placeholder="Type or paste what you'll say. Leave a blank line between paragraphs: the script pauses there for a breath." oninput="tp.editing.body = this.value; tpEditorCount()">${csEscape(edit.body)}</textarea></label>` +
+          `<p class="sp-msg">${csEscape(tp.message)}</p>` +
+          '<div class="sp-foot"><div><b id="tpEditorWords"></b><small id="tpEditorTime"></small></div>' +
+            '<button class="outline" id="tpEditorSave" onclick="tpCommit(); tpRenderLibrary()">Save</button><button onclick="tpUseEditing()">Use script</button></div></div>';
+        tpEditorCount();
+        return;
+      }
+      const rows = tpScripts.map(script => {
+        const words = tpWords(script.body), isOn = tp.script?.id === script.id;
+        return `<div class="sp-row${isOn ? ' on' : ''}" onclick="tpPick('${script.id}')"><div><b>${csEscape(tpTitle(script))}</b>` +
+          `<p>${csEscape(script.body.trim().slice(0, 120))}</p><small>${isOn ? 'On screen · ' : ''}${words} words · ${tpTime(words, tp.wpm)}</small></div>` +
+          `<button onclick="event.stopPropagation(); tpEdit('${script.id}')" title="Edit script"><span class="material-icons">edit</span></button></div>`;
+      }).join('');
+      const step = (label, value, down, up, canDown, canUp, downTitle, upTitle) =>
+        `<div class="sp-step"><span>${label}</span><button onclick="${down}" ${canDown ? '' : 'disabled'} title="${downTitle}"><span class="material-icons">remove</span></button>` +
+        `<b>${value}</b><button onclick="${up}" ${canUp ? '' : 'disabled'} title="${upTitle}"><span class="material-icons">add</span></button></div>`;
+      container.innerHTML = '<div class="sp">' +
+        '<div class="sp-head"><b>Teleprompter</b>' + (tp.script ? '<button class="sp-link" onclick="tpClose()">Remove script</button>' : '') + '</div>' +
+        '<div class="sp-settings">' +
+          step('Speed', `${tp.wpm} words a minute`, 'tpSpeed(-10)', 'tpSpeed(10)', tp.wpm > TP_MIN_WPM, tp.wpm < TP_MAX_WPM, 'Slower', 'Faster') +
+          step('Text size', tp.size, 'tpSize(-2)', 'tpSize(2)', tp.size > TP_MIN_SIZE, tp.size < TP_MAX_SIZE, 'Smaller text', 'Bigger text') +
+          `<div class="sp-voice${tp.isVoiceCheck ? ' on' : ''}" onclick="tpToggleVoice()"><div>Pause when you stop talking<small>Works while you're live or recording</small></div><i></i></div>` +
+        '</div>' +
+        '<div class="sp-actions"><button onclick="tpNew(\'\', \'\')"><span class="material-icons">add</span>New</button>' +
+          '<button onclick="tpPaste()"><span class="material-icons">content_paste</span>Paste</button>' +
+          '<button onclick="document.getElementById(\'tpFile\').click()"><span class="material-icons">upload_file</span>Import .txt</button></div>' +
+        '<input type="file" id="tpFile" accept=".txt,text/plain" hidden onchange="tpImport(this)">' +
+        `<p class="sp-msg">${csEscape(tp.message)}</p>` +
+        (rows ? `<span class="sp-label">Your scripts</span>${rows}`
+          : '<div class="sp-empty"><span class="material-icons">' + TP_ICON + '</span><b>No scripts yet</b>Write one, paste it from another app, or import a .txt file. Scripts stay on this phone.</div>') +
+        '</div>';
+    }
+    function tpNew(title, body) { tp.editing = { id: '', title, body, original: '' }; tp.message = ''; tpRenderLibrary(); }
+    function tpEdit(id) { const script = tpScripts.find(item => item.id === id); tp.editing = { ...script, original: script.title + '\n' + script.body }; tp.message = ''; tpRenderLibrary(); }
+    // For now Paste always fills in the demo news script (PASTE_DEMO_SCRIPT in ScriptsSheet.kt), not the clipboard.
+    const TP_PASTE_DEMO = "విద్యతోనే జీవితం.. \nడాక్టర్ అనితా రెడ్డి\nఅనురాగ్ హెల్పింగ్ సొసైటీ చైర్మన్, కాకతీయ విశ్వవిద్యాలయం పాలకమండలి సభ్యురాలు డాక్టర్ అనితా రెడ్డి హన్మకొండ సుబేదారిలోని అశుంత నిలయం బాలికల ఆశ్రమాన్ని సందర్శించారు. పిల్లలను ఆత్మీయంగా పలకరించి, వారితో గడిపారు. వారికి పండ్లు, స్నాక్స్, స్వీట్స్ అందించారు. ఆశ్రమానికి బియ్యం అందజేసి, ప్రీ క్రిస్మస్ సందర్భంగా పిల్లలతో కేక్ కట్ చేయించారు. ఈ సందర్భంగా అనితా రెడ్డి మాట్లాడుతూ పిల్లలకు ఎప్పుడు ప్రేమ ఆప్యాయత అందించాలని, పిల్లల హక్కులను గౌరవించి వాటిని పరిరక్షించాలని అన్నారు. పిల్లలు  విద్య విలువ, జీవితం విలువ తెలుసుకుని లక్ష్యం పెట్టుకుని చదువును నిర్లక్ష్యం చేయకుండా సాగాలన్నారు. కార్యక్రమంలో సుజాత, సిస్టర్స్, పిల్లలు పాల్గొన్నారు.";
+    function tpPaste() { tpNew('', TP_PASTE_DEMO); }
+    function tpImport(input) {
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
+      if (file.size > 512 * 1024) { tpNotice('That file is too big for a script (512 KB at most).'); return; }
+      file.text().then(text => tpNew(file.name.replace(/\.[^.]+$/, ''), text.replace(/^\uFEFF/, '')));
+    }
+    function tpEditorCount() {
+      const edit = tp.editing, words = tpWords(edit.body);
+      document.getElementById('tpEditorWords').textContent = `${words} words`;
+      document.getElementById('tpEditorTime').textContent = `about ${tpTime(words, tp.wpm)} at ${tp.wpm} words a minute`;
+      // Save shows only for a script that is already saved and has changed.
+      document.getElementById('tpEditorSave').hidden = !edit.id || edit.original === edit.title + '\n' + edit.body;
+    }
+    function tpCommit() {
+      const edit = tp.editing;
+      if (!edit.body.trim()) return null;
+      const script = { id: edit.id || 's' + Date.now().toString(36), title: edit.title.trim(), body: edit.body, updatedAt: Date.now() };
+      tpScripts = [script, ...tpScripts.filter(item => item.id !== script.id)];
+      tpStore();
+      Object.assign(edit, { id: script.id, original: script.title + '\n' + script.body });
+      // An edit to the script on screen shows at once.
+      if (tp.script?.id === script.id) { tp.script = script; tpReset(); tpRender(); }
+      return script;
+    }
+    // Back keeps a changed script that has words in it.
+    function tpEditorBack() {
+      const edit = tp.editing;
+      if (edit.body.trim() && edit.original !== edit.title + '\n' + edit.body) tpCommit();
+      tp.editing = null; tp.message = '';
+      tpRenderLibrary();
+    }
+    function tpUseEditing() { const script = tpCommit(); if (script) tpPick(script.id); else tpNotice('Write something first.'); }
+    function tpDelete() {
+      if (!confirm('Delete this script? It will be removed from this phone.')) return;
+      const id = tp.editing.id;
+      tpScripts = tpScripts.filter(item => item.id !== id);
+      tpStore();
+      tp.editing = null;
+      if (tp.script?.id === id) { tp.script = null; tpReset(); camRender(); }
+      tpRenderLibrary();
+    }
+    // Picking a script puts it on screen and closes the drawer; the stream or meeting carries on.
+    function tpPick(id) {
+      tp.editing = null;
+      tp.script = tpScripts.find(item => item.id === id);
+      closeSessionModal('scriptSheetModal');
+      tpReset();
+      camRender();
+    }
+    function tpClose() { tp.script = null; tpReset(); closeSessionModal('scriptSheetModal'); camRender(); }
+
+    // ── The scroll ──
+    // Five lines upright, three sideways. The reading line is the middle one, so a line already read stays above it.
+    const tpLines = () => document.getElementById('cam').classList.contains('landscape') ? 3 : 5;
+    const tpReadLine = () => Math.floor((tpLines() - 1) / 2);
+    const tpLineHeight = () => Math.round(tp.size * 1.25);
+    // Line by line brightness: read lines grey and fading upward, the reading lines white (two when upright), the rest grey.
+    function tpMask() {
+      const lines = tpLines(), read = tpReadLine(), bright = lines >= 5 ? 2 : 1, blend = 12 / lines;
+      const alpha = index => Math.min(1, Math.max(0.15, index < read ? 0.55 - 0.25 * (read - 1 - index)
+        : index < read + bright ? 1 : 0.5 - 0.2 * (index - read - bright)));
+      const stops = [`rgba(0,0,0,${alpha(0) * 0.4}) 0%`];
+      for (let index = 0; index < lines; index++) {
+        const top = index * 100 / lines, bottom = (index + 1) * 100 / lines;
+        stops.push(`rgba(0,0,0,${alpha(index)}) ${top + blend}%`, `rgba(0,0,0,${alpha(index)}) ${bottom - blend}%`);
+      }
+      stops.push(`rgba(0,0,0,${alpha(lines - 1) * 0.4}) 100%`);
+      return `linear-gradient(${stops.join(', ')})`;
+    }
+    function tpPlay(withCountdown) {
+      if (!tp.script || tp.isPlaying) return;
+      if (tp.isAtEnd) { tp.offset = 0; tp.isAtEnd = false; }
+      tp.isPlaying = true;
+      tp.last = 0;
+      clearInterval(tp.countdownTimer);
+      tp.countdown = withCountdown ? 3 : 0;
+      if (withCountdown) tp.countdownTimer = setInterval(() => { tp.countdown--; if (tp.countdown <= 0) { tp.countdown = 0; clearInterval(tp.countdownTimer); } tpUpdate(); }, 1000);
+      if (!tp.frame) tp.frame = requestAnimationFrame(tpFrame);
+      tpUpdate();
+    }
+    function tpPause() { tp.isPlaying = false; tp.countdown = 0; clearInterval(tp.countdownTimer); tpUpdate(); }
+    function tpToggle() { if (tp.isPlaying) tpPause(); else tpPlay(false); }
+    function tpReset() { tpPause(); tp.offset = 0; tp.isAtEnd = false; tp.isWaiting = false; tpApply(); tpUpdate(); }
+    function tpFrame(now) {
+      tp.frame = 0;
+      if (!tp.isPlaying) return;
+      // Keeps real time even when the browser slows frames in a background tab; a long gap (a sleeping laptop) counts as one second.
+      const seconds = tp.last ? Math.min(1, (now - tp.last) / 1000) : 0;
+      tp.last = now;
+      const text = document.getElementById('tpText');
+      // The sample microphone always hears speech, so here the voice check only holds while the mic is muted.
+      tp.isWaiting = tp.isVoiceCheck && !cam.mic && tp.countdown === 0 && (host.on || cam.phase !== 'idle');
+      if (text && tp.countdown === 0 && !tp.isWaiting) {
+        const height = text.scrollHeight, end = Math.max(0, height - tpLineHeight());
+        tp.offset = Math.min(end, tp.offset + tp.wpm / 60 * height / Math.max(1, tpWords(tp.script.body)) * seconds);
+        if (tp.offset >= end) { tp.isPlaying = false; tp.isAtEnd = true; }
+      }
+      tpApply();
+      tpUpdate();
+      if (tp.isPlaying) tp.frame = requestAnimationFrame(tpFrame);
+    }
+    function tpApply() { const text = document.getElementById('tpText'); if (text) text.style.transform = `translateY(${tpLineHeight() * tpReadLine() - tp.offset}px)`; }
+    function tpSpeed(step) { tp.wpm = Math.min(TP_MAX_WPM, Math.max(TP_MIN_WPM, tp.wpm + step)); tpStoreSettings(); tpRenderLibrary(); tpUpdate(); }
+    function tpSize(step) {
+      const size = Math.min(TP_MAX_SIZE, Math.max(TP_MIN_SIZE, tp.size + step));
+      tp.offset *= size / tp.size;
+      tp.size = size;
+      tpStoreSettings();
+      tpRenderLibrary();
+      tpRender();
+    }
+    function tpToggleVoice() { tp.isVoiceCheck = !tp.isVoiceCheck; tpStoreSettings(); tpRenderLibrary(); tpUpdate(); }
+
+    // Shown on the front camera only; on the back camera someone else holds the phone, so a note says why it went.
+    function tpRender() {
+      const el = document.getElementById('cam'), panel = document.getElementById('tpPanel');
+      const isShown = Boolean(tp.script) && cam.front;
+      panel.hidden = !isShown;
+      document.getElementById('tpNote').hidden = !(tp.script && !cam.front) || host.on;
+      document.getElementById('hbScript').classList.toggle('on', Boolean(tp.script));
+      document.getElementById('camScriptBtn').classList.toggle('on', Boolean(tp.script));
+      // In a meeting the script sits under the top bar and the banners; on the reporter camera, under the top row.
+      const bars = document.getElementById('hostBars');
+      if (host.on && panel.parentElement !== bars) bars.insertBefore(panel, bars.querySelector('.hb-bottom'));
+      if (!host.on && panel.parentElement !== el) el.insertBefore(panel, document.getElementById('tpNote'));
+      el.classList.toggle('script-on', Boolean(tp.script) && !host.on);
+      if (!tp.script) { tp.builtKey = ''; return; }
+      const key = [tp.script.id, tp.script.updatedAt, tp.size, tpLines()].join('|');
+      if (key !== tp.builtKey) {
+        tp.builtKey = key;
+        panel.style.setProperty('--lh', tpLineHeight() + 'px');
+        panel.style.setProperty('--lines', tpLines());
+        panel.style.setProperty('--read', tpReadLine());
+        const mask = tpMask();
+        panel.innerHTML =
+          `<div class="tp-view" onclick="tpToggle()" style="-webkit-mask-image:${mask}; mask-image:${mask}">` +
+            `<div class="tp-text" id="tpText" style="font-size:${tp.size}px">` +
+            tp.script.body.trim().split(/\n\s*\n/).map(paragraph => `<p>${csEscape(paragraph).replace(/\n/g, '<br>')}</p>`).join('') + '</div></div>' +
+          '<i class="tp-arrow l"></i><i class="tp-arrow r"></i><b class="tp-count" id="tpCount"></b>' +
+          '<div class="tp-status"><span id="tpStatus"></span></div>';
+        tpApply();
+      }
+      // The quality, camera and mic row moves down below the script.
+      el.style.setProperty('--tp-inset', (isShown ? panel.offsetHeight : 40) + 'px');
+      tpUpdate();
+    }
+    // Under the text, a small pill says what the script is waiting for; nothing while it scrolls.
+    function tpUpdate() {
+      const status = document.getElementById('tpStatus');
+      if (!tp.script || !status) return;
+      document.getElementById('tpCount').textContent = tp.countdown || '';
+      const isRunning = tp.isPlaying || tp.countdown > 0;
+      const idleHint = host.on ? 'Tap the script to start'
+        : cam.phase !== 'idle' ? 'Tap the script to go on'
+        : cam.mode === 'live' ? 'Starts when you go live · tap to try it' : 'Starts when you record · tap to try it';
+      status.textContent = tp.isAtEnd ? 'End of script · tap to start again'
+        : tp.isPlaying && tp.isWaiting ? 'Waiting for your voice'
+        : isRunning ? ''
+        : tp.offset > 0 ? 'Paused · tap the script to go on' : idleHint;
+    }
+
     // ── Recordings (RecordingFolder / RecordingsScreen.kt): files under Download/CloudReel, a tab per folder ──
     const REC_FOLDERS = ['Stream live', 'Host sessions', 'Joined meetings', 'Recordings'];
     const recordings = [];
@@ -4159,6 +4500,7 @@
       ['#camCameraChip', 'photo_camera', 'Camera', 'Choose the lens. Auto lets zoom switch lenses, wide and ultra wide hold one lens, and Front turns the camera to you.'],
       ['#camMicChip', 'mic_external_on', 'Microphone', 'Choose which microphone to use, such as a wired or Bluetooth headset when one is connected.'],
       ['#cam .cam-vu', 'graphic_eq', 'Sound level', "Your microphone level for left and right. Keep it in the green and yellow; red means it's too loud."],
+      ['#camScriptBtn', 'teleprompter', 'Teleprompter', 'Read a script while you talk. It scrolls at the top, near the lens, and starts when you go live.'],
       ['#camRelayBtn', 'qr_code_2', 'Add phones', 'Other phones can add their mobile data to your broadcast with your relay code. Tap it to show the QR code they scan.'],
       ['#camSettingsBtn', 'settings', 'Settings', 'Metadata, return audio, network and recording options.'],
       ['#camMoreBtn', 'grid_view', 'More controls', 'Flash, focus, exposure, white balance and the grid.'],
@@ -4175,6 +4517,7 @@
       return [
         ['#hbTimePill', 'schedule', 'Call time', "How long you've been in the meeting."],
         ['#hbHelp', 'help_outline', 'Help', 'Tap ? anytime to see this tour again.'],
+        ...(isHost ? [['#hbScript', 'teleprompter', 'Teleprompter', 'Read your script while you talk. It scrolls at the top, near the lens. Tap the text to start or pause it.']] : []),
         ['#hbFlip', 'cached', 'Switch camera', 'Switch between your front and back camera.'],
         ['#hbPeople', 'group', 'People', isHost ? 'Everyone in the meeting. Tap someone to mute them or remove them, or add more people from here.' : 'Everyone in the meeting with you.'],
         ['#hbWait', 'hourglass_top', 'Waiting room', 'People asking to join show here. Let them in or turn them away.'],
@@ -4216,7 +4559,7 @@
       Object.assign(document.getElementById('tourHole').style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px' });
       const count = tour.steps.length, position = tour.index + 1;
       const card = document.getElementById('tourCard');
-      card.innerHTML = `<div class="tour-head"><span class="tour-icon"><span class="material-icons">${icon}</span></span>` +
+      card.innerHTML = `<div class="tour-head"><span class="tour-icon"><span class="material-icons">${icon === 'teleprompter' ? TP_ICON : icon}</span></span>` +
         `<div><h5>${title}</h5><small>${position} of ${count}</small></div><button class="tour-skip" onclick="tourFinish()">Skip</button></div>` +
         `<p>${body}</p><div class="tour-foot"><div class="tour-dots">` +
         tour.steps.map((step, index) => `<i class="${index === tour.index ? 'cur' : index < tour.index ? 'done' : ''}"></i>`).join('') + '</div>' +
@@ -4256,6 +4599,11 @@
       const el = document.getElementById('cam');
       el.classList.remove('landscape', 'overlays-hidden');
       document.getElementById('camSettings').classList.remove('open');
+      // Leaving the camera drops the script.
+      closeSessionModal('scriptSheetModal');
+      tp.script = null;
+      tpReset();
+      tpRender();
     }
 
     // ── Streamer settings (mirrors StreamerSettingsScreen.kt) ──

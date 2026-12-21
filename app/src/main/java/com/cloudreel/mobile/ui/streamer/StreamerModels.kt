@@ -3,6 +3,8 @@ package com.cloudreel.mobile.ui.streamer
 import android.hardware.camera2.CameraMetadata
 import androidx.annotation.DrawableRes
 import com.cloudreel.mobile.R
+import com.cloudreel.mobile.ui.teleprompter.Script
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterSettings
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
@@ -144,7 +146,9 @@ data class StreamerSettings(
     val hasSeenCameraTour: Boolean = false,
     // The meeting screen's tour, the same way, once as host and once as guest.
     val hasSeenHostTour: Boolean = false,
-    val hasSeenGuestTour: Boolean = false
+    val hasSeenGuestTour: Boolean = false,
+    // Speed, text size and the voice check of the script panel.
+    val teleprompter: TeleprompterSettings = TeleprompterSettings()
 )
 
 /** The four formats the quality dropdown offers; the rest stay in All stream settings. */
@@ -317,7 +321,9 @@ data class StreamerUiState(
     val guests: List<Guest> = emptyList(),
     val waitingGuests: List<Guest> = emptyList(),
     // Newest first.
-    val invites: List<InviteLink> = emptyList()
+    val invites: List<InviteLink> = emptyList(),
+    // The script on screen (reporter or host), null when none is open.
+    val script: Script? = null
 ) {
     val isSessionActive: Boolean
         get() = phase != StreamPhase.IDLE

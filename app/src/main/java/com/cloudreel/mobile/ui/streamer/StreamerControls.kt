@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.QrCode2
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterIcon
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
@@ -126,7 +127,9 @@ class StreamerActions(
     val onSelectCamera: (lens: BackLens?) -> Unit,
     val onSelectMic: (deviceId: Int?) -> Unit,
     val onToggleMeetingAudio: () -> Unit,
-    val onStartTour: () -> Unit
+    val onStartTour: () -> Unit,
+    // The teleprompter drawer: scripts, speed and text size, over the camera.
+    val onOpenScripts: () -> Unit
 )
 
 private val OVERLAY_TOUCH_SIZE = 48.dp
@@ -161,7 +164,9 @@ fun StreamerControls(
     micInputs: List<MicInput>,
     // The phone's own auto-rotate is on: the screen already follows the phone, so the Rotate button steps aside.
     isSystemAutoRotate: Boolean,
-    actions: StreamerActions
+    actions: StreamerActions,
+    // Portrait: the script's height under the top bar; the dropdown row moves below it.
+    scriptInset: Dp = 0.dp
 ) {
     var isQualityMenuOpen by remember { mutableStateOf(false) }
     val isRulerOpen = selectedTool == StreamerTool.ZOOM
@@ -180,6 +185,14 @@ fun StreamerControls(
     // Details, Rotate and Settings stand above the ⋮⋮ button. The stack takes only the button's own height and
     // grows upward, so the rows around it keep their place. It steps aside while a panel is open over that corner.
     val toolButtons = @Composable { buttonModifier: Modifier ->
+        // The teleprompter, just above the QR code: opens the script drawer. Blue while a script is on screen, like any tool that's on.
+        OverlayIconButton(
+            TeleprompterIcon,
+            if (state.script != null) "Teleprompter: script on" else "Teleprompter",
+            actions.onOpenScripts,
+            buttonModifier.tourTarget(TourStep.SCRIPT),
+            isActive = state.script != null
+        )
         // Other phones add their mobile data with the relay code. Always on: before going live it explains how.
         OverlayIconButton(Icons.Filled.QrCode2, "Add phones to your broadcast", actions.onOpenRelay, buttonModifier.tourTarget(TourStep.RELAY))
         // Rotating or leaving for Settings would cut a running stream or file, so both wait until idle.
@@ -278,7 +291,7 @@ fun StreamerControls(
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = if (isLandscape) 0.dp else TOP_BAR_HEIGHT, end = if (isLandscape) SHUTTER_COLUMN_SPACE else 0.dp),
+                    .padding(top = if (isLandscape) 0.dp else TOP_BAR_HEIGHT + scriptInset, end = if (isLandscape) SHUTTER_COLUMN_SPACE else 0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (state.settings.isIfbEnabled) {

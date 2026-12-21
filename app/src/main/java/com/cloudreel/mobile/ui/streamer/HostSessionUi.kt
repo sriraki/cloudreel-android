@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterIcon
 import androidx.compose.material.icons.automirrored.filled.ScreenShare
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cached
@@ -106,6 +107,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.cloudreel.mobile.theme.CRMagenta
+import com.cloudreel.mobile.theme.InfoBlue
 import com.cloudreel.mobile.theme.ErrorRed
 import com.cloudreel.mobile.theme.SuccessGreen
 import com.cloudreel.mobile.theme.WarningAmber
@@ -275,7 +277,8 @@ private fun GuestAvatar(guest: Guest, size: Dp = 40.dp) {
  * Meeting controls over the gallery, as in Teams or Zoom. Top: call time, switch camera, people.
  * Bottom: camera, mic, then (host only) share, record, and the red leave button.
  * A REC badge stays on screen while this phone records.
- * The screen-share and waiting-room banners stay visible when the bars hide.
+ * The screen-share and waiting-room banners stay visible when the bars hide, and so does the host's script
+ * ([scriptPanel]), under them. [onScript] (host only) puts the teleprompter icon in the top bar.
  */
 @Composable
 fun MeetingBars(
@@ -292,7 +295,9 @@ fun MeetingBars(
     onLeave: () -> Unit,
     onAdmit: (Guest) -> Unit,
     onDeny: (Guest) -> Unit,
-    onHelp: () -> Unit
+    onHelp: () -> Unit,
+    onScript: (() -> Unit)? = null,
+    scriptPanel: (@Composable () -> Unit)? = null
 ) {
     val topBarAlpha by animateFloatAsState(if (isVisible) 1f else 0f, label = "topBarAlpha")
     val isRecording = state.recordingFolder != null
@@ -318,6 +323,24 @@ fun MeetingBars(
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onHelp, enabled = isVisible, modifier = Modifier.tourTarget(TourStep.MEETING_HELP)) {
                     Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help: show the meeting tour", tint = Color.White)
+                }
+                if (onScript != null) {
+                    // The teleprompter: opens the script drawer. A blue circle while a script is on screen, like any tool that's on.
+                    IconButton(onClick = onScript, enabled = isVisible, modifier = Modifier.tourTarget(TourStep.MEETING_SCRIPT)) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(if (state.script != null) InfoBlue.copy(alpha = 0.85f) else Color.Transparent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                TeleprompterIcon,
+                                contentDescription = if (state.script != null) "Teleprompter: script on" else "Teleprompter",
+                                tint = Color.White
+                            )
+                        }
+                    }
                 }
                 IconButton(onClick = onFlip, enabled = isVisible, modifier = Modifier.tourTarget(TourStep.MEETING_FLIP)) {
                     Icon(Icons.Filled.Cached, contentDescription = "Switch camera", tint = Color.White)
@@ -349,6 +372,7 @@ fun MeetingBars(
                     )
                 }
             }
+            scriptPanel?.invoke()
         }
         AnimatedVisibility(visible = isVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             Row(

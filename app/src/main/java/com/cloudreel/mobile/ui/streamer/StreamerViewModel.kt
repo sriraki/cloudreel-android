@@ -2,6 +2,7 @@ package com.cloudreel.mobile.ui.streamer
 
 import android.app.Application
 import android.content.Context
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -10,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.cloudreel.mobile.data.local.SessionManager
 import com.cloudreel.mobile.data.model.User
 import com.cloudreel.mobile.ui.relay.generateRelayCode
+import com.cloudreel.mobile.ui.teleprompter.Script
 import com.google.gson.Gson
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -62,6 +64,16 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
     private val legacyStreamLiveDir = File(recordingsRoot, "Report live")
 
     private fun recordingsDir(folder: RecordingFolder) = File(recordingsRoot, folder.label).apply { mkdirs() }
+
+    /**
+     * Tells Android's media index about clips that were added or deleted, so Files and Gallery show what's really in
+     * Download/CloudReel. The camera writes straight to the folder, which Android otherwise only notices on its next
+     * rescan of storage. Only for the shared folder: the app's own folder (before Android 11) isn't listed there.
+     */
+    private fun syncMediaIndex(files: Collection<File>) {
+        if (files.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        MediaScannerConnection.scanFile(getApplication(), files.map { it.absolutePath }.toTypedArray(), null, null)
+    }
 
     private val uploadPrefs =
         application.getSharedPreferences(UPLOAD_PREFS_NAME, Context.MODE_PRIVATE)
@@ -236,12 +248,20 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** A recording of any kind ended. Only a Store-mode clip is the session itself, so only it ends the session. */
-    fun onRecordingFinished(folder: RecordingFolder, errorMessage: String?) {
+    fun onRecordingFinished(folder: RecordingFolder, file: File, errorMessage: String?) {
         _uiState.update { it.copy(recordingFolder = null) }
+        syncMediaIndex(listOf(file))
         if (folder == RecordingFolder.RECORDINGS) stopSession()
         refreshRecordings()
         showMessage(errorMessage ?: "Saved to Download/CloudReel/${folder.label}")
     }
+
+    // ── Teleprompter ──────────────────────────────────────────────────────────
+
+    /** The script read near the lens, on the Stream live camera or in a host's meeting. */
+    fun attachScript(script: Script) = _uiState.update { it.copy(script = script) }
+
+    fun detachScript() = _uiState.update { it.copy(script = null) }
 
     // ── Recordings library ────────────────────────────────────────────────────
 
@@ -259,10 +279,16 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
             .sortedByDescending { (file, _) -> file.lastModified() }
             .map { (file, folder) -> RecordingItem(file, file.length(), file.name in uploadedNames, folder) }
         _uiState.update { it.copy(recordings = items) }
+        // Clips saved before the app registered them: once per launch, so Files and Gallery catch up.
+        if (!hasSyncedMediaIndex) {
+            hasSyncedMediaIndex = true
+            syncMediaIndex(items.map { it.file })
+        }
     }
 
     fun deleteRecordings(files: Collection<File>) {
         files.forEach { it.delete() }
+        syncMediaIndex(files)
         val remaining = uploadPrefs.getStringSet(KEY_UPLOADED, emptySet()).orEmpty() -
             files.map { it.name }.toSet()
         uploadPrefs.edit().putStringSet(KEY_UPLOADED, remaining).apply()
@@ -323,6 +349,8 @@ class StreamerViewModel(application: Application) : AndroidViewModel(application
         }
 
     private companion object {
+        // Set once the older clips have been registered with the media index, for the rest of this launch.
+        @Volatile var hasSyncedMediaIndex = false
         const val UPLOAD_PREFS_NAME = "cloudreel_uploads"
         const val SETTINGS_PREFS_NAME = "cloudreel_streamer_settings"
         const val KEY_SETTINGS = "settings_json"
