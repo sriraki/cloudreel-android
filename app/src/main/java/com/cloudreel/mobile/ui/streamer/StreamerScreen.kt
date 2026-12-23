@@ -26,6 +26,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -81,7 +83,6 @@ import com.cloudreel.mobile.ui.teleprompter.TeleprompterText
 import com.cloudreel.mobile.ui.teleprompter.TeleprompterSettings
 import com.cloudreel.mobile.ui.teleprompter.TeleprompterState
 import com.cloudreel.mobile.ui.teleprompter.rememberIsLensOnLeft
-import com.cloudreel.mobile.ui.teleprompter.teleprompterTextHeight
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -362,21 +363,11 @@ private fun CameraContent(
     LaunchedEffect(state.phase) {
         val previous = lastPhase
         lastPhase = state.phase
-        // With a script on, once a broadcast or recording starts only the picture and the script stay on screen; a
-        // double tap brings the controls back, and they come back by themselves when it stops.
-        if (!isMeeting && state.script != null) {
-            val isStarting = state.phase in setOf(StreamPhase.RECORDING, StreamPhase.LIVE) &&
-                previous in setOf(StreamPhase.IDLE, StreamPhase.CONNECTING)
-            if (isStarting && !tour.isRunning) {
-                isOverlayVisible = false
-                viewModel.showMessage("Double-tap the screen to show the controls")
-            }
-            if (state.phase == StreamPhase.IDLE && previous != StreamPhase.IDLE) isOverlayVisible = true
-        }
         if (isMeeting || state.script == null) return@LaunchedEffect
         when (state.phase) {
             StreamPhase.RECORDING, StreamPhase.LIVE -> when (previous) {
-                StreamPhase.PAUSED -> teleprompter.play()
+                // Pausing after the script has ended doesn't start it over; a tap on the script does.
+                StreamPhase.PAUSED -> if (!teleprompter.isAtEnd) teleprompter.play()
                 // A try-out before going live doesn't count: the real take starts from the first line.
                 StreamPhase.IDLE, StreamPhase.CONNECTING -> {
                     teleprompter.reset()
@@ -389,13 +380,31 @@ private fun CameraContent(
             StreamPhase.CONNECTING -> Unit
         }
     }
+    // While the reporter reads on the front camera, only the picture and the script stay on screen. The controls come
+    // back by themselves when the script ends, so Stop is ready, and on pause, stop or the back camera. A double tap
+    // shows or hides them at any time.
+    val isReadingTake = !isMeeting && state.script != null && state.isFrontCamera && !teleprompter.isAtEnd &&
+        (state.phase == StreamPhase.RECORDING || state.phase == StreamPhase.LIVE)
+    LaunchedEffect(isReadingTake) {
+        if (!isReadingTake) {
+            isOverlayVisible = true
+        } else if (!tour.isRunning) {
+            isOverlayVisible = false
+            viewModel.showMessage("Double-tap the screen to show the controls")
+        }
+    }
     // Anyone can use the teleprompter, signed in or not: scripts stay on this phone.
     fun openScripts() {
         isScriptSheetOpen = true
     }
     val teleprompterSettings = state.settings.teleprompter
-    // Five lines upright, as in a phone teleprompter; three when the phone is sideways.
-    val scriptLines = if (isLandscape) 3 else 5
+    // Upright: four lines for the reporter, so the script covers less of the person, and five in a meeting. Three when
+    // the phone is sideways.
+    val scriptLines = when {
+        isLandscape -> 3
+        isMeeting -> 5
+        else -> 4
+    }
     // The script on the front camera; on the back camera a short note in its place, and the script keeps its place.
     val scriptPanel = @Composable { placement: Modifier, idleHint: String, scrimReachUp: Dp ->
         state.script?.let { script ->
@@ -416,12 +425,17 @@ private fun CameraContent(
             }
         }
     }
-    // Portrait: how far the quality, camera and mic row moves down to sit under the script.
-    val scriptInset = when {
-        state.script == null || isLandscape -> 0.dp
-        state.isFrontCamera -> teleprompterTextHeight(scriptLines, teleprompterSettings.textSizeSp) - SCRIPT_RAISE
-        else -> 40.dp - SCRIPT_RAISE
-    }
+    // The controls never move for the script. In portrait the script sits under them, and slides up to the lens while
+    // they're hidden.
+    val scriptTop by animateDpAsState(
+        targetValue = when {
+            isLandscape -> SCRIPT_TOP_LANDSCAPE
+            isOverlayVisible -> SCRIPT_TOP_UNDER_CONTROLS
+            else -> SCRIPT_TOP_AT_LENS
+        },
+        animationSpec = tween(SCRIPT_SLIDE_MS),
+        label = "scriptTop"
+    )
 
     // ── Actions ───────────────────────────────────────────────────────────────
     /** Records this phone's camera and mic into [folder]. A Store clip is the session itself; other kinds run alongside. */
@@ -458,6 +472,8 @@ private fun CameraContent(
     fun onRecordClick() {
         when {
             state.phase == StreamPhase.CONNECTING -> Unit
+            // With the script read to the end, Stop ends the broadcast at once, so the video has no idle seconds at the end.
+            state.isSessionActive && state.mode == StreamMode.LIVE && state.script != null && teleprompter.isAtEnd -> viewModel.stopSession()
             state.isSessionActive && state.mode == StreamMode.LIVE -> isStopConfirmOpen = true
             state.isSessionActive -> cameraSession.stopRecording()
             state.mode == StreamMode.LIVE -> viewModel.startLive()
@@ -477,6 +493,8 @@ private fun CameraContent(
     fun onBackClick() {
         when {
             state.isMeeting -> isLeaveSheetOpen = true
+            // Back always asks before ending a broadcast, even after the script has ended.
+            state.isSessionActive && state.mode == StreamMode.LIVE && state.phase != StreamPhase.CONNECTING -> isStopConfirmOpen = true
             state.isSessionActive -> onRecordClick()
             else -> onNavigateBack()
         }
@@ -582,7 +600,7 @@ private fun CameraContent(
         AndroidView(
             factory = { previewView },
             modifier = placement
-                .pointerInput(isDoubleTapEnabled) {
+                .pointerInput(toggleOverlays != null) {
                     detectTapGestures(
                         onDoubleTap = toggleOverlays?.let { { _ -> it() } },
                         // As in the phone's camera, a tap first closes an open panel; the next one focuses.
@@ -705,8 +723,8 @@ private fun CameraContent(
                 )
             }
 
-            // The script sits under the top bar, close to the lens: full width in portrait, on the lens's side in landscape.
-            // It stays when a double tap hides the controls, and the controls' panels open over it.
+            // The script: full width in portrait, under the controls or up at the lens while they're hidden; on the lens's
+            // side in landscape. The controls' panels open over it.
             if (state.script != null) {
                 val placement = when {
                     !isLandscape -> Modifier.align(Alignment.TopCenter)
@@ -722,11 +740,11 @@ private fun CameraContent(
                     Modifier
                         .displayCutoutPadding()
                         .statusBarsPadding()
-                        .padding(top = if (isLandscape) SCRIPT_TOP else SCRIPT_TOP - SCRIPT_RAISE)
+                        .offset { IntOffset(0, scriptTop.roundToPx()) }
                         .then(placement),
                     hint,
-                    // The fade reaches up to the top of the screen, behind the status row.
-                    140.dp
+                    // The fade reaches up to the top of the screen, behind the controls and the camera cutout.
+                    SCRIPT_TOP_UNDER_CONTROLS + 60.dp
                 )
                 // The 3-2-1 before the script starts with the broadcast, big in the middle of the screen.
                 if (state.isFrontCamera) {
@@ -754,8 +772,7 @@ private fun CameraContent(
                         zoomRange = lensZoomRange,
                         micInputs = micInputs,
                         isSystemAutoRotate = isSystemAutoRotate,
-                        actions = actions,
-                        scriptInset = scriptInset
+                        actions = actions
                     )
                 }
             }
@@ -884,11 +901,13 @@ private const val MEETING_BARS_HIDE_MS = 5000L
 // Just under 1× still counts as the main lens, so a pinch that settles at 0.99× doesn't swap lenses.
 private const val ZOOM_LENS_SWITCH_MARGIN = 0.02f
 private const val TOUR_START_DELAY_MS = 800L
-// The script's place: under the 56dp top bar (plus the controls' 12dp edge), and in landscape clear of the
-// tools column on the left (12 + 48 + 8) or the zoom and shutter columns on the right (12 + 64 + 100 + 8).
-private val SCRIPT_TOP = 68.dp
-// In portrait the script sits a little higher, closer to the lens, reaching just under the top bar's buttons.
-private val SCRIPT_RAISE = 16.dp
+// The script's place. Portrait: under the controls (12dp edge, 56dp top bar, 48dp row of dropdowns, 4dp gap), or right
+// under the lens while they're hidden. Landscape: under the top bar, clear of the tools column on the left
+// (12 + 48 + 8) or the zoom and shutter columns on the right (12 + 64 + 100 + 8).
+private val SCRIPT_TOP_UNDER_CONTROLS = 120.dp
+private val SCRIPT_TOP_AT_LENS = 4.dp
+private val SCRIPT_TOP_LANDSCAPE = 68.dp
+private const val SCRIPT_SLIDE_MS = 350
 private val SCRIPT_LANDSCAPE_START = 68.dp
 private val SCRIPT_LANDSCAPE_END = 184.dp
 

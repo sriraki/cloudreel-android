@@ -178,7 +178,7 @@ fun TeleprompterText(
     val readingIndex = (lines - 1) / 2
     val readingTop = lineHeight * readingIndex
     // Two bright lines when there's room for them, as in the video; one when the phone is sideways.
-    val brightLines = if (lines >= 5) 2 else 1
+    val brightLines = if (lines >= 4) 2 else 1
 
     val text = remember(script.body) { script.body.trim() }
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
@@ -218,6 +218,9 @@ fun TeleprompterText(
     val isVoiceCheckOn by rememberUpdatedState(settings.isPauseWhenSilent && !isMicMuted)
     val currentSpeed by rememberUpdatedState(pixelsPerSecond)
     val currentParagraphTops by rememberUpdatedState(paragraphTops)
+    val currentLineHeight by rememberUpdatedState(lineHeightPx)
+    val currentLinesAhead by rememberUpdatedState(lines - readingIndex - 0.5f)
+    val isLaidOut by rememberUpdatedState(layout != null)
     LaunchedEffect(state.isPlaying) {
         if (!state.isPlaying) {
             state.isWaitingForVoice = false
@@ -231,7 +234,9 @@ fun TeleprompterText(
             val now = withFrameNanos { it }
             val seconds = (now - lastFrame) / 1_000_000_000f
             lastFrame = now
-            val isSilent = isVoiceCheckOn && silence.isSilent(currentLevel, now / 1_000_000)
+            // Once the last line is in view, silence means the reader has finished: the scroll goes on and the script ends.
+            val isLastLineInView = state.scroll.maxValue - state.scroll.value <= currentLineHeight * currentLinesAhead
+            val isSilent = isVoiceCheckOn && silence.isSilent(currentLevel, now / 1_000_000) && !isLastLineInView
             state.isWaitingForVoice = isSilent
             // A finger on the script, a breath at a paragraph, or silence: hold still.
             if (state.scroll.isScrollInProgress || now < holdUntilNanos || isSilent) {
@@ -247,7 +252,7 @@ fun TeleprompterText(
             }
             val after = state.scroll.value
             if (currentParagraphTops.any { it in (before + 1)..after }) holdUntilNanos = now + PARAGRAPH_PAUSE_MS * 1_000_000
-            if (state.scroll.maxValue > 0 && after >= state.scroll.maxValue) {
+            if (isLaidOut && after >= state.scroll.maxValue) {
                 state.isAtEnd = true
                 state.pause()
             }
@@ -398,14 +403,6 @@ fun rememberIsLensOnLeft(): Boolean {
 @Suppress("DEPRECATION") // Context.display needs Android 11; minSdk is 26.
 private fun currentRotation(context: Context): Int =
     context.getSystemService(android.view.WindowManager::class.java).defaultDisplay.rotation
-
-/** The script's height for [lines] lines at [textSizeSp], so the controls under it can move down out of its way. */
-@Composable
-fun teleprompterTextHeight(lines: Int, textSizeSp: Int): Dp {
-    val density = LocalDensity.current
-    val lineHeight = with(density) { (textSizeSp.sp.toPx() * LINE_HEIGHT_FACTOR).toDp() }
-    return lineHeight * lines + STATUS_ROW_HEIGHT
-}
 
 /**
  * The 3-2-1 before the script starts, big in the middle of the screen: each number zooms in and fades as the next one

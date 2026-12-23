@@ -1690,9 +1690,11 @@
     .tp { --lh: 33px; z-index: 4; pointer-events: auto; color: #fff; position: relative; }
     .tp::before { content: ''; position: absolute; left: 0; right: 0; top: -140px; bottom: -24px; pointer-events: none;
       background: linear-gradient(rgba(0,0,0,0.7), rgba(0,0,0,0.5) 75%, transparent); }
-    /* In portrait the script sits a little higher, closer to the lens (SCRIPT_RAISE in StreamerScreen.kt). */
-    #cam > .tp { position: absolute; top: 48px; left: 0; right: 0; }
-    .cam.landscape > .tp { right: auto; left: 68px; width: 50%; top: 64px; }
+    /* The controls never move for the script: upright it sits under them, and slides up to the lens while they're hidden
+       (SCRIPT_TOP_UNDER_CONTROLS and SCRIPT_TOP_AT_LENS in StreamerScreen.kt). */
+    #cam > .tp { position: absolute; top: 120px; left: 0; right: 0; transition: top 0.35s cubic-bezier(0.4, 0, 0.2, 1); }
+    #cam.overlays-hidden > .tp { top: 8px; }
+    #cam.landscape > .tp { right: auto; left: 68px; width: 50%; top: 64px; }
     .host-bars > .tp { margin: 4px 0 8px; }
     /* In a meeting the top bar has its own fade; the script's stops at its own top edge so the bar isn't dimmed. */
     .host-bars > .tp::before { top: 0; }
@@ -1719,8 +1721,7 @@
     .tp-status { display: flex; justify-content: center; height: 30px; align-items: center; position: relative; pointer-events: none; }
     .tp-status span { padding: 4px 10px; border-radius: 12px; background: rgba(0,0,0,0.5); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90%; }
     .tp-status span:empty { display: none; }
-    .tp-note { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 8px 14px; border-radius: 14px; background: rgba(0,0,0,0.6); color: #fff; font-size: 13px; white-space: nowrap; }
-    .cam.script-on:not(.landscape) .cam-extras { top: calc(48px + var(--tp-inset, 0px)); }
+    .tp-note { position: absolute; top: 122px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 8px 14px; border-radius: 14px; background: rgba(0,0,0,0.6); color: #fff; font-size: 13px; white-space: nowrap; }
     /* On while a script is on screen: the app's blue for a tool that's on (InfoBlue). */
     #camScriptBtn.on, #hbScript.on { background: rgba(59,130,246,0.85); color: #fff; }
     .tp-icon { display: block; }
@@ -3660,7 +3661,8 @@
       if (cam.phase !== 'idle') {
         const wasLive = cam.mode === 'live';
         // Stopping a broadcast is confirmed first (StopBroadcastDialog).
-        if (wasLive && !isConfirmed) { openSessionModal('stopBroadcastModal'); return; }
+        // With the script read to the end, Stop ends it at once, so the video has no idle seconds at the end.
+        if (wasLive && !isConfirmed && !(tp.script && tp.isAtEnd)) { openSessionModal('stopBroadcastModal'); return; }
         // Stop keeps the camera open to go live again; the back arrow returns to the setup page.
         // Every broadcast is also saved on the phone; Record mode saves its own clips.
         recSave(wasLive ? 'Stream live' : 'Recordings', cam.elapsed);
@@ -3670,12 +3672,11 @@
       cam.elapsed = 0;
       if (cam.mode === 'live') {
         cam.phase = 'connecting';
-        setTimeout(() => { if (cam.phase === 'connecting') { cam.phase = 'live'; tpReset(); tpPlay(true); camRender(); camHideForTake(); } }, 1500);
+        setTimeout(() => { if (cam.phase === 'connecting') { cam.phase = 'live'; tpReset(); tpPlay(true); camRender(); } }, 1500);
       } else {
         cam.phase = 'recording';
         tpReset();
         tpPlay(true);
-        camHideForTake();
       }
       camStartClock();
       camRender();
@@ -3690,7 +3691,8 @@
     function camTogglePause() {
       cam.phase = cam.phase === 'paused' ? (cam.mode === 'live' ? 'live' : 'recording') : 'paused';
       // The script follows the recording: pause holds it, resume carries on without a countdown.
-      if (cam.phase === 'paused') tpPause(); else tpPlay(false);
+      // Once the script has ended, resuming doesn't start it over.
+      if (cam.phase === 'paused') tpPause(); else if (!tp.isAtEnd) tpPlay(false);
       camRender();
     }
 
@@ -3760,7 +3762,6 @@
     }
     function camStop() {
       if (!host.on) tpReset();
-      document.getElementById('cam').classList.remove('overlays-hidden');
       clearInterval(cam.clock);
       cam.phase = 'idle';
       cam.elapsed = 0;
@@ -3945,12 +3946,16 @@
       camRenderZoom();
     }
 
-    // With a script on, once a broadcast or recording starts only the picture and the script stay on screen (StreamerScreen.kt);
-    // a double tap brings the controls back, and they come back by themselves when it stops.
-    function camHideForTake() {
-      if (host.on || !tp.script || tour.index >= 0) return;
-      document.getElementById('cam').classList.add('overlays-hidden');
-      camToast('Double-tap the screen to show the controls');
+    // While the reporter reads on the front camera only the picture and the script stay on screen (isReadingTake in
+    // StreamerScreen.kt). The controls come back by themselves when the script ends, on pause, stop or the back camera;
+    // a double tap shows or hides them at any time.
+    function camSyncReading() {
+      const isReading = !host.on && Boolean(tp.script) && cam.front && !tp.isAtEnd && (cam.phase === 'live' || cam.phase === 'recording');
+      if (isReading === cam.isReading) return;
+      cam.isReading = isReading;
+      if (isReading && tour.index >= 0) return;
+      document.getElementById('cam').classList.toggle('overlays-hidden', isReading);
+      if (isReading) camToast('Double-tap the screen to show the controls');
     }
     function camToggleOverlays() {
       if (!cs.values.doubleTap && (host.on || cam.phase === 'idle' || !tp.script)) return;
@@ -4369,13 +4374,13 @@
     function tpClose() { tp.script = null; tpReset(); closeSessionModal('scriptSheetModal'); camRender(); }
 
     // ── The scroll ──
-    // Five lines upright, three sideways. The reading line is the middle one, so a line already read stays above it.
-    const tpLines = () => document.getElementById('cam').classList.contains('landscape') ? 3 : 5;
+    // Upright: four lines for the reporter, five in a meeting; three sideways. The reading line is the middle one, so a line already read stays above it.
+    const tpLines = () => document.getElementById('cam').classList.contains('landscape') ? 3 : host.on ? 5 : 4;
     const tpReadLine = () => Math.floor((tpLines() - 1) / 2);
     const tpLineHeight = () => Math.round(tp.size * 1.25);
     // Line by line brightness: read lines grey and fading upward, the reading lines white (two when upright), the rest grey.
     function tpMask() {
-      const lines = tpLines(), read = tpReadLine(), bright = lines >= 5 ? 2 : 1, blend = 12 / lines;
+      const lines = tpLines(), read = tpReadLine(), bright = lines >= 4 ? 2 : 1, blend = 12 / lines;
       const alpha = index => Math.min(1, Math.max(0.15, index < read ? 0.55 - 0.25 * (read - 1 - index)
         : index < read + bright ? 1 : 0.5 - 0.2 * (index - read - bright)));
       const stops = [`rgba(0,0,0,${alpha(0) * 0.4}) 0%`];
@@ -4409,8 +4414,10 @@
       const text = document.getElementById('tpText');
       // The sample microphone always hears speech, so here the voice check only holds while the mic is muted.
       tp.isWaiting = tp.isVoiceCheck && !cam.mic && tp.countdown === 0 && (host.on || cam.phase !== 'idle');
+      const height = text ? text.scrollHeight : 0, end = Math.max(0, height - tpLineHeight());
+      // Once the last line is in view, silence means the reader has finished: the scroll goes on and the script ends.
+      if (end - tp.offset <= tpLineHeight() * (tpLines() - tpReadLine() - 0.5)) tp.isWaiting = false;
       if (text && tp.countdown === 0 && !tp.isWaiting) {
-        const height = text.scrollHeight, end = Math.max(0, height - tpLineHeight());
         tp.offset = Math.min(end, tp.offset + tp.wpm / 60 * height / Math.max(1, tpWords(tp.script.body)) * seconds);
         if (tp.offset >= end) { tp.isPlaying = false; tp.isAtEnd = true; }
       }
@@ -4442,7 +4449,7 @@
       const bars = document.getElementById('hostBars');
       if (host.on && panel.parentElement !== bars) bars.insertBefore(panel, bars.querySelector('.hb-bottom'));
       if (!host.on && panel.parentElement !== el) el.insertBefore(panel, document.getElementById('tpNote'));
-      el.classList.toggle('script-on', Boolean(tp.script) && !host.on);
+      camSyncReading();
       if (!tp.script) { tp.builtKey = ''; return; }
       const key = [tp.script.id, tp.script.updatedAt, tp.size, tpLines()].join('|');
       if (key !== tp.builtKey) {
@@ -4459,8 +4466,6 @@
           '<div class="tp-status"><span id="tpStatus"></span></div>';
         tpApply();
       }
-      // The quality, camera and mic row moves down below the script.
-      el.style.setProperty('--tp-inset', (isShown ? panel.offsetHeight : 40) + 'px');
       tpUpdate();
     }
     // The countdown in the middle of the screen: a new ring for each number, so its animation starts again.
@@ -4475,6 +4480,7 @@
     }
     // Under the text, a small pill says what the script is waiting for; nothing while it scrolls.
     function tpUpdate() {
+      camSyncReading();
       const status = document.getElementById('tpStatus');
       if (!tp.script || !status) return;
       tpRenderCountdown();

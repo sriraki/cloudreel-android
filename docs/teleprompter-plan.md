@@ -107,9 +107,20 @@ Checked on the emulator: the icon above the QR code, the drawer over the live ca
 
 Still to check on a real phone: which side the lens is on in landscape, pause-when-silent with a real voice, and long scripts at the largest text size.
 
-## After review (not committed yet)
+## After review (committed in 7143332)
 
 - **Countdown:** the 3-2-1 is now big in the middle of the screen ("Script starts in", 120 sp), each number zooming in inside a ring that empties over its second.
 - **Script position:** in portrait the script sits 16 dp higher, closer to the lens; the quality row moves up with it.
 - **Controls during a take:** with a script on, once a broadcast or recording starts only the picture and the script stay on screen. A double tap brings the controls back (even with "Double tap hides controls" off), and they come back by themselves on Stop.
 - **Recordings:** tapping a clip opens a full-screen preview (play/pause, ±10 s, seek bar, details, Share / Upload / Delete, swipe for the next clip). The list shows a thumbnail with the length, when it was recorded, size and upload status, with Date, Upload and Sort filters. Clips are registered with Android's media index so Files and Gallery show them.
+
+## Script at the lens, controls in place
+
+These replace the script position and controls rules above.
+
+- **The controls never move for the script.** In portrait the script sits just under the meeting audio, quality, camera and mic row, and slides up to the lens whenever the controls are hidden.
+- **While reading** (live or recording, front camera) only the picture and the script show. A double tap shows or hides the controls.
+- **The controls come back by themselves** when the last line reaches the reading line, and on pause, stop or the back camera. Tapping the ended script starts it again and hides them; pausing and resuming after the end doesn't start it over.
+- **Pause when silent** no longer holds the script once its last line is in view, so a reader who has finished isn't left waiting for the controls.
+- **Stop** ends the broadcast at once when the script has ended. Before that, and from Back, it still asks.
+- **Four lines** upright instead of five: one read, two bright, one coming. Meetings keep five; landscape keeps three.

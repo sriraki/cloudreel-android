@@ -164,9 +164,7 @@ fun StreamerControls(
     micInputs: List<MicInput>,
     // The phone's own auto-rotate is on: the screen already follows the phone, so the Rotate button steps aside.
     isSystemAutoRotate: Boolean,
-    actions: StreamerActions,
-    // Portrait: the script's height under the top bar; the dropdown row moves below it.
-    scriptInset: Dp = 0.dp
+    actions: StreamerActions
 ) {
     var isQualityMenuOpen by remember { mutableStateOf(false) }
     val isRulerOpen = selectedTool == StreamerTool.ZOOM
@@ -291,7 +289,7 @@ fun StreamerControls(
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = if (isLandscape) 0.dp else TOP_BAR_HEIGHT + scriptInset, end = if (isLandscape) SHUTTER_COLUMN_SPACE else 0.dp),
+                    .padding(top = if (isLandscape) 0.dp else TOP_BAR_HEIGHT, end = if (isLandscape) SHUTTER_COLUMN_SPACE else 0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (state.settings.isIfbEnabled) {
