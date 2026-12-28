@@ -1,7 +1,5 @@
 package com.cloudreel.mobile.ui.streamer
 
-import android.app.Activity
-import android.content.ContextWrapper
 import android.net.Uri
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
@@ -61,13 +59,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.WindowCompat
+import com.cloudreel.mobile.ui.components.DarkSystemBars
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
@@ -115,16 +112,7 @@ fun ClipPreview(
 
     BackHandler(onBack = onClose)
 
-    // Light status bar icons on the dark preview; the list's own look comes back when it closes.
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
-            .filterIsInstance<Activity>().firstOrNull()?.window
-        val insets = window?.let { WindowCompat.getInsetsController(it, view) }
-        val wasLight = insets?.isAppearanceLightStatusBars
-        insets?.isAppearanceLightStatusBars = false
-        onDispose { if (wasLight != null) insets.isAppearanceLightStatusBars = wasLight }
-    }
+    DarkSystemBars()
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {

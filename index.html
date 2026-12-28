@@ -1681,29 +1681,39 @@
     .sp-field input, .sp-field textarea { font: inherit; font-size: 15px; color: var(--text-main); background: none; border: 1px solid var(--border-device); border-radius: 8px; padding: 12px; }
     .sp-field textarea { flex: 1; resize: none; line-height: 1.45; }
     .sp-foot { display: flex; align-items: center; gap: 12px; }
+    .sp-place { padding: 6px 0; font-size: 15px; }
+    .sp-place small { display: block; font-size: 12px; color: var(--text-muted); }
     .sp-foot > div { flex: 1; }
     .sp-foot b { display: block; font-size: 14px; }
     .sp-foot small { font-size: 12px; color: var(--text-muted); }
     .sp-foot button { height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: #3031CB; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
     .sp-foot button.outline { background: none; color: #3031CB; }
     /* The script itself: no card, plain white text straight over the camera, as in a phone teleprompter app. */
-    .tp { --lh: 33px; z-index: 4; pointer-events: auto; color: #fff; position: relative; }
+    .tp { --lh: 33px; z-index: 0; pointer-events: auto; color: #fff; position: relative; }
     .tp::before { content: ''; position: absolute; left: 0; right: 0; top: -140px; bottom: -24px; pointer-events: none;
       background: linear-gradient(rgba(0,0,0,0.7), rgba(0,0,0,0.5) 75%, transparent); }
-    /* The controls never move for the script: upright it sits under them, and slides up to the lens while they're hidden
-       (SCRIPT_TOP_UNDER_CONTROLS and SCRIPT_TOP_AT_LENS in StreamerScreen.kt). */
-    #cam > .tp { position: absolute; top: 120px; left: 0; right: 0; transition: top 0.35s cubic-bezier(0.4, 0, 0.2, 1); }
+    /* The script sits at the lens: centred under it upright, beside it and level with it sideways. The controls never move
+       for it: it sits next to them, and slides up to the lens while they're hidden (scriptTop and scriptSide in StreamerScreen.kt). */
+    #cam > .tp { position: absolute; top: 120px; left: 0; right: 0; transition: top 0.35s cubic-bezier(0.4, 0, 0.2, 1), left 0.35s cubic-bezier(0.4, 0, 0.2, 1); }
     #cam.overlays-hidden > .tp { top: 8px; }
-    #cam.landscape > .tp { right: auto; left: 68px; width: 50%; top: 64px; }
-    .host-bars > .tp { margin: 4px 0 8px; }
-    /* In a meeting the top bar has its own fade; the script's stops at its own top edge so the bar isn't dimmed. */
-    .host-bars > .tp::before { top: 0; }
-    .cam.landscape .host-bars > .tp { width: 50%; }
+    /* In a meeting: under the top bar and banners, and up to the lens when the bars hide, below the REC badge if there is one. */
+    #cam.host > .tp { top: var(--host-top, 68px); }
+    #cam.host.bars-hidden:not(.host-banner) > .tp { top: 8px; }
+    #cam.host.bars-hidden.host-rec:not(.host-banner) > .tp { top: 46px; }
+    #cam.landscape > .tp { right: auto; left: 68px; width: 40%; top: calc(50% - var(--lh) * (var(--read) + 0.5)); }
+    #cam.landscape.overlays-hidden > .tp, #cam.landscape.host > .tp { left: 8px; }
+    #cam.landscape.host > .tp, #cam.landscape.host.bars-hidden > .tp { top: calc(50% - var(--lh) * (var(--read) + 0.5)) !important; }
+    #cam.landscape.host.has-script .host-invite-card { left: 72%; }
+    /* Beside the lens the dark fade is one soft oval spreading from it, so it has no corners on a bright wall. */
+    #cam.landscape > .tp::before { left: -68px; right: -180px; top: -120px; bottom: -120px;
+      background: radial-gradient(ellipse 100% 50% at 0 50%, rgba(0,0,0,0.62), rgba(0,0,0,0.56) 40%, rgba(0,0,0,0.38) 65%, rgba(0,0,0,0.12) 85%, transparent); }
+    #cam.landscape > .tp-countdown { left: 70%; }
     .tp[hidden], .tp-note[hidden] { display: none; }
-    .tp-view { position: relative; overflow: hidden; height: calc(var(--lh) * var(--lines)); cursor: pointer; }
-    .tp-text { position: absolute; left: 22px; right: 22px; top: 0; font-weight: 500; line-height: var(--lh); will-change: transform; text-shadow: 0 1px 6px rgba(0,0,0,0.55); }
-    .tp-text p { margin: 0 0 var(--lh); }
-    .tp-arrow { position: absolute; top: calc(var(--lh) * var(--read) + var(--lh) / 2 - 5px); width: 0; height: 0; border: 5px solid transparent; pointer-events: none; }
+    .tp-view { position: relative; overflow: hidden; height: calc(var(--lh) * (var(--lines) + 0.3)); cursor: pointer; }
+    .tp-text { position: absolute; left: 22px; right: 22px; top: 0; font-weight: 500; line-height: var(--lh); will-change: transform; text-shadow: 0 1px 6px rgba(0,0,0,0.55); white-space: pre-wrap; text-align: center; }
+    /* Words turn light blue once they're read (ReadWord in TeleprompterOverlay.kt). */
+    .tp-text .w.read { color: #7CC4FF; }
+    .tp-arrow { position: absolute; top: calc(var(--arrow, 0px) + var(--lh) / 2 - 5px); width: 0; height: 0; border: 5px solid transparent; pointer-events: none; }
     .tp-arrow.l { left: 6px; border-left: 6px solid #fff; }
     .tp-arrow.r { right: 6px; border-right: 6px solid #fff; }
     /* The 3-2-1 before the script starts, big in the middle of the screen (TeleprompterCountdown). */
@@ -2579,6 +2589,8 @@
               <span>Send people an invite link. They wait until you let them in.</span>
               <button onclick="event.stopPropagation(); hostOpenSheet('add')"><span class="material-icons">person_add</span>Invite people</button>
             </div>
+            <!-- The script at the lens (TeleprompterText), under the meeting bars so its dark fade doesn't dim them -->
+            <div class="tp" id="tpPanel" hidden></div>
             <!-- Meeting bars (MeetingBars in HostSessionUi.kt): call time, switch camera, people on top; end at the bottom -->
             <div class="host-bars" id="hostBars">
               <div class="hb-top">
@@ -2608,8 +2620,6 @@
               <div class="host-page-body" id="hostTabBody"></div>
             </div>
             <div class="cam-hint" id="camHint">Double-tap to show controls</div>
-            <!-- The script near the lens (TeleprompterText); in a meeting it moves under the host's top bar and banners -->
-            <div class="tp" id="tpPanel" hidden></div>
             <div class="tp-note" id="tpNote" hidden>Script hidden on the back camera</div>
             <div class="cam-ui">
               <div class="cam-scrim top"></div>
@@ -2732,8 +2742,8 @@
 
           <!-- Mirrors RelayScreen.kt: the reporter's relay code, a confirm, then the connection until Disconnect. -->
           <div id="relayConnect" style="display:flex; flex-direction:column; flex:1;">
-            <p style="font-size:16px; line-height:1.5; color:var(--text-main);">Your phone will send part of a reporter's live video over your mobile data, so their stream doesn't drop. Your camera isn't used.</p>
-            <p style="font-size:14px; line-height:1.45; color:var(--text-muted); margin:8px 0 20px;">Enter the relay code shown on the reporter's phone, or scan its QR code. Keep both phones on the same Wi-Fi.</p>
+            <p style="font-size:16px; line-height:1.5; color:var(--text-main);">This device will send part of a reporter's live video over your mobile data, so their stream doesn't drop. Your camera isn't used.</p>
+            <p style="font-size:14px; line-height:1.45; color:var(--text-muted); margin:8px 0 20px;">Enter the relay code shown on the reporter's screen, or scan its QR code. Keep both devices on the same Wi-Fi.</p>
             <div class="input-group">
               <label class="input-label">Relay code</label>
               <div class="input-box"><input type="text" id="relayCodeInput" placeholder="e.g. 3LVQ-BWU6" oninput="relaySetCode(this.value)"></div>
@@ -2749,7 +2759,7 @@
             </div>
           </div>
           <div id="relaySharing" style="display:none; flex-direction:column; flex:1;">
-            <div class="setup-card"><small>Connected to</small><b id="relayConnectedTo">Reporter's phone</b><span>Waiting for the reporter to go live</span></div>
+            <div class="setup-card"><small>Connected to</small><b id="relayConnectedTo">Reporter's device</b><span>Waiting for the reporter to go live</span></div>
             <div class="relay-line">Visible to the reporter on Wi-Fi<i class="setup-dot"></i></div>
             <div class="relay-line">Mobile data<i class="setup-dot"></i></div>
             <div class="relay-line">Reporter connected<i class="setup-dot off"></i></div>
@@ -3471,7 +3481,7 @@
           `<button class="host-btn small-text" onclick="relayNewCode()">New code</button></div>` +
         '<h3 style="font-size:16px;">On the other phone</h3>' +
         step(1, 'Open CloudReel and tap Share mobile data.') +
-        step(2, 'Type your code, or tap Scan QR code and point it at this phone.') +
+        step(2, 'Type your code, or tap Scan QR code and point it at this screen.') +
         step(3, 'Tap Connect. Its mobile data now helps send your video.') +
         '<h3 style="font-size:16px;">Phones helping now</h3><p>None yet.</p>';
       if (window.QRCode) new QRCode(document.getElementById('relayQr'), { text: cam.relayCode, width: 184, height: 184 });
@@ -3496,7 +3506,7 @@
     }
     function relayConnect() {
       closeSessionModal('relayConfirmModal');
-      document.getElementById('relayConnectedTo').textContent = "Reporter's phone · " + document.getElementById('relayCodeInput').value;
+      document.getElementById('relayConnectedTo').textContent = "Reporter's device · " + document.getElementById('relayCodeInput').value;
       document.getElementById('relayConnect').style.display = 'none';
       document.getElementById('relaySharing').style.display = 'flex';
     }
@@ -3944,6 +3954,8 @@
       document.getElementById('mobileDevice').classList.toggle('landscape', isLandscape);
       document.getElementById('cam').classList.toggle('landscape', isLandscape);
       camRenderZoom();
+      // Fewer lines sideways, and another place.
+      tpRender();
     }
 
     // While the reporter reads on the front camera only the picture and the script stay on screen (isReadingTake in
@@ -4086,6 +4098,7 @@
           `<button class="deny" onclick="event.stopPropagation(); hostDeny(${next.id})">Deny</button><button class="admit" onclick="event.stopPropagation(); hostAdmit(${next.id})">Admit</button>`;
         wait.onclick = () => hostOpenSheet('waiting');
       }
+      hostPlaceScript();
     }
 
     // The floating self tile starts above the bottom bar and is dragged only between the bars, so it never covers a button.
@@ -4118,6 +4131,17 @@
       addEventListener('pointerup', onUp);
     }
 
+    // The host's script keeps clear of the top bar and the banners, which stay when the bars hide.
+    function hostPlaceScript() {
+      if (!host.on) return;
+      const el = document.getElementById('cam');
+      const banners = ['hbShare', 'hbWait'].map(id => document.getElementById(id)).filter(banner => !banner.hidden);
+      el.classList.toggle('host-banner', banners.length > 0);
+      el.classList.toggle('host-rec', Boolean(host.recordingSince));
+      const bar = document.querySelector('#hostBars .hb-top');
+      const bottom = Math.max(bar.offsetTop + bar.offsetHeight - 16, ...banners.map(banner => banner.offsetTop + banner.offsetHeight));
+      el.style.setProperty('--host-top', bottom + 4 + 'px');
+    }
     function hostToggleBars() {
       if (!host.on) return;
       document.getElementById('cam').classList.toggle('bars-hidden');
@@ -4250,7 +4274,7 @@
       'Good evening and welcome to CloudReel News. Tonight we bring you the top stories from across the city, starting with the new metro line that opened this morning.\n\n' +
       'Thousands of commuters tried the new trains on day one. Our reporter spoke to passengers at the central station about their first ride, the crowds, and what changes for their daily journey to work.\n\n' +
       'Coming up after the break: the weather for the weekend, the cricket final, and the events you should not miss. Stay with us.' };
-    const tp = { script: null, isPlaying: false, offset: 0, countdown: 0, isAtEnd: false, isWaiting: false, last: 0, frame: 0, countdownTimer: 0,
+    const tp = { script: null, isPlaying: false, progress: 0, offset: 0, holdUntil: 0, pace: null, countdown: 0, isAtEnd: false, isWaiting: false, last: 0, frame: 0, countdownTimer: 0,
       wpm: 130, size: 26, isVoiceCheck: true, editing: null, builtKey: '', message: '' };
     try { Object.assign(tp, JSON.parse(localStorage.getItem('cr_tp_settings')) || {}); } catch (error) { /* first visit */ }
     let tpScripts = (() => { try { const saved = JSON.parse(localStorage.getItem('cr_scripts')); if (Array.isArray(saved)) return saved; } catch (error) { /* none yet */ } return [TP_SAMPLE]; })();
@@ -4306,6 +4330,8 @@
           step('Speed', `${tp.wpm} words a minute`, 'tpSpeed(-10)', 'tpSpeed(10)', tp.wpm > TP_MIN_WPM, tp.wpm < TP_MAX_WPM, 'Slower', 'Faster') +
           step('Text size', tp.size, 'tpSize(-2)', 'tpSize(2)', tp.size > TP_MIN_SIZE, tp.size < TP_MAX_SIZE, 'Smaller text', 'Bigger text') +
           `<div class="sp-voice${tp.isVoiceCheck ? ' on' : ''}" onclick="tpToggleVoice()"><div>Pause when you stop talking<small>Works while you're live or recording</small></div><i></i></div>` +
+          // The app shows places to pick from only on a device that can't tell where its front camera is (ScriptPosition in ScriptsSheet.kt).
+          '<div class="sp-place">Script position<small>Automatic, next to the front camera</small></div>' +
         '</div>' +
         '<div class="sp-actions"><button onclick="tpNew(\'\', \'\')"><span class="material-icons">add</span>New</button>' +
           '<button onclick="tpPaste()"><span class="material-icons">content_paste</span>Paste</button>' +
@@ -4313,7 +4339,7 @@
         '<input type="file" id="tpFile" accept=".txt,text/plain" hidden onchange="tpImport(this)">' +
         `<p class="sp-msg">${csEscape(tp.message)}</p>` +
         (rows ? `<span class="sp-label">Your scripts</span>${rows}`
-          : '<div class="sp-empty"><span class="material-icons">' + TP_ICON + '</span><b>No scripts yet</b>Write one, paste it from another app, or import a .txt file. Scripts stay on this phone.</div>') +
+          : '<div class="sp-empty"><span class="material-icons">' + TP_ICON + '</span><b>No scripts yet</b>Write one, paste it from another app, or import a .txt file. Scripts stay on this device.</div>') +
         '</div>';
     }
     function tpNew(title, body) { tp.editing = { id: '', title, body, original: '' }; tp.message = ''; tpRenderLibrary(); }
@@ -4355,7 +4381,7 @@
     }
     function tpUseEditing() { const script = tpCommit(); if (script) tpPick(script.id); else tpNotice('Write something first.'); }
     function tpDelete() {
-      if (!confirm('Delete this script? It will be removed from this phone.')) return;
+      if (!confirm('Delete this script? It will be removed from this device.')) return;
       const id = tp.editing.id;
       tpScripts = tpScripts.filter(item => item.id !== id);
       tpStore();
@@ -4374,26 +4400,54 @@
     function tpClose() { tp.script = null; tpReset(); closeSessionModal('scriptSheetModal'); camRender(); }
 
     // ── The scroll ──
-    // Upright: four lines for the reporter, five in a meeting; three sideways. The reading line is the middle one, so a line already read stays above it.
-    const tpLines = () => document.getElementById('cam').classList.contains('landscape') ? 3 : host.on ? 5 : 4;
+    // Six lines: two read, the one being read and three to come. Sideways a phone only has the height for four.
+    const tpLines = () => document.getElementById('cam').classList.contains('landscape') ? 4 : 6;
     const tpReadLine = () => Math.floor((tpLines() - 1) / 2);
     const tpLineHeight = () => Math.round(tp.size * 1.25);
-    // Line by line brightness: read lines grey and fading upward, the reading lines white (two when upright), the rest grey.
+    // Lines clear once they're read and on their way out at the top, and the last ones on their way in.
+    // Telugu, Hindi and other scripts hang marks far below the line: 0.3 of a line is kept for them under the last one.
     function tpMask() {
-      const lines = tpLines(), read = tpReadLine(), bright = lines >= 4 ? 2 : 1, blend = 12 / lines;
-      const alpha = index => Math.min(1, Math.max(0.15, index < read ? 0.55 - 0.25 * (read - 1 - index)
-        : index < read + bright ? 1 : 0.5 - 0.2 * (index - read - bright)));
-      const stops = [`rgba(0,0,0,${alpha(0) * 0.4}) 0%`];
+      const lines = tpLines(), read = tpReadLine(), shown = lines + 0.3, blend = 12 / shown, leaving = Math.min(1, tp.offset / tpLineHeight());
+      const alpha = index => index < read ? 1 - (1 - Math.max(0.4, 0.85 - 0.35 * (read - 1 - index))) * leaving
+        : index <= read + 1 ? 1 : 1 - 0.45 * (index - read - 1) / Math.max(1, lines - read - 2);
+      const stops = [`rgba(0,0,0,${alpha(0) * (1 - 0.7 * leaving)}) 0%`];
       for (let index = 0; index < lines; index++) {
-        const top = index * 100 / lines, bottom = (index + 1) * 100 / lines;
+        const top = index * 100 / shown, bottom = (index + 1) * 100 / shown;
         stops.push(`rgba(0,0,0,${alpha(index)}) ${top + blend}%`, `rgba(0,0,0,${alpha(index)}) ${bottom - blend}%`);
       }
-      stops.push(`rgba(0,0,0,${alpha(lines - 1) * 0.4}) 100%`);
+      stops.push(`rgba(0,0,0,${alpha(lines - 1)}) ${(lines + 0.12) * 100 / shown}%`, 'rgba(0,0,0,0) 100%');
       return `linear-gradient(${stops.join(', ')})`;
+    }
+    // When each word is read and where its line is (ScriptPace and ScriptPath in TeleprompterModels.kt). Progress counts in
+    // words, so it moves at the speed in words a minute; a long word takes a bigger share than a short one.
+    function tpMeasure() {
+      const words = [...document.querySelectorAll('#tpText .w')];
+      const weights = words.map(word => Math.min(14, Math.max(2, word.textContent.length)));
+      const average = weights.reduce((sum, weight) => sum + weight, 0) / Math.max(1, words.length);
+      let sum = 0;
+      const readAt = weights.map(weight => sum += weight / average);
+      const knots = [], breaths = [];
+      let lastTop = null;
+      words.forEach((word, index) => {
+        const start = index ? readAt[index - 1] : 0;
+        const top = Math.round((word.offsetTop + word.offsetHeight / 2) / tpLineHeight() - 0.5) * tpLineHeight();
+        if (top !== lastTop) { knots.push([start, lastTop === null ? 0 : (lastTop + top) / 2]); lastTop = top; }
+        if (index && word.dataset.breath) breaths.push(start);
+      });
+      const lastLineStart = knots.length ? knots[knots.length - 1][0] : 0;
+      knots.push([words.length, lastTop || 0]);
+      if (readAt.length) readAt[readAt.length - 1] = words.length;
+      tp.pace = { words, readAt, knots, breaths, lastLineStart, total: words.length, shown: 0 };
+    }
+    function tpDepth(progress) {
+      const { knots } = tp.pace, next = knots.findIndex(knot => knot[0] >= progress);
+      if (next <= 0) return knots[Math.max(0, next)][1];
+      const [from, to] = [knots[next - 1], knots[next]];
+      return from[1] + (to[1] - from[1]) * (progress - from[0]) / Math.max(0.001, to[0] - from[0]);
     }
     function tpPlay(withCountdown) {
       if (!tp.script || tp.isPlaying) return;
-      if (tp.isAtEnd) { tp.offset = 0; tp.isAtEnd = false; }
+      if (tp.isAtEnd) { tp.progress = 0; tp.isAtEnd = false; }
       tp.isPlaying = true;
       tp.last = 0;
       clearInterval(tp.countdownTimer);
@@ -4404,32 +4458,49 @@
     }
     function tpPause() { tp.isPlaying = false; tp.countdown = 0; clearInterval(tp.countdownTimer); tpUpdate(); }
     function tpToggle() { if (tp.isPlaying) tpPause(); else tpPlay(false); }
-    function tpReset() { tpPause(); tp.offset = 0; tp.isAtEnd = false; tp.isWaiting = false; tpApply(); tpUpdate(); }
+    function tpReset() { tpPause(); tp.progress = 0; tp.holdUntil = 0; tp.isAtEnd = false; tp.isWaiting = false; tpApply(); tpUpdate(); }
     function tpFrame(now) {
       tp.frame = 0;
       if (!tp.isPlaying) return;
       // Keeps real time even when the browser slows frames in a background tab; a long gap (a sleeping laptop) counts as one second.
       const seconds = tp.last ? Math.min(1, (now - tp.last) / 1000) : 0;
       tp.last = now;
-      const text = document.getElementById('tpText');
       // The sample microphone always hears speech, so here the voice check only holds while the mic is muted.
-      tp.isWaiting = tp.isVoiceCheck && !cam.mic && tp.countdown === 0 && (host.on || cam.phase !== 'idle');
-      const height = text ? text.scrollHeight : 0, end = Math.max(0, height - tpLineHeight());
-      // Once the last line is in view, silence means the reader has finished: the scroll goes on and the script ends.
-      if (end - tp.offset <= tpLineHeight() * (tpLines() - tpReadLine() - 0.5)) tp.isWaiting = false;
-      if (text && tp.countdown === 0 && !tp.isWaiting) {
-        tp.offset = Math.min(end, tp.offset + tp.wpm / 60 * height / Math.max(1, tpWords(tp.script.body)) * seconds);
-        if (tp.offset >= end) { tp.isPlaying = false; tp.isAtEnd = true; }
+      const isQuiet = tp.isVoiceCheck && !cam.mic && tp.countdown === 0 && (host.on || cam.phase !== 'idle');
+      const pace = tp.pace;
+      if (pace) {
+        // Once the last line is in view, silence doesn't hold the script; on the last line it means the reader has finished.
+        const left = pace.knots[pace.knots.length - 1][1] - tpDepth(tp.progress);
+        tp.isWaiting = isQuiet && left > tpLineHeight() * (tpLines() - tpReadLine() - 1);
+        if (tp.countdown === 0 && !tp.isWaiting && now >= tp.holdUntil) {
+          const before = tp.progress;
+          tp.progress = isQuiet && before >= pace.lastLineStart ? pace.total : Math.min(pace.total, before + tp.wpm / 60 * seconds);
+          // A short breath at each new paragraph.
+          if (pace.breaths.some(start => start > before && start <= tp.progress)) tp.holdUntil = now + 700;
+          if (tp.progress >= pace.total) { tp.isPlaying = false; tp.isAtEnd = true; }
+        }
       }
       tpApply();
       tpUpdate();
       if (tp.isPlaying) tp.frame = requestAnimationFrame(tpFrame);
     }
-    function tpApply() { const text = document.getElementById('tpText'); if (text) text.style.transform = `translateY(${tpLineHeight() * tpReadLine() - tp.offset}px)`; }
+    // The first lines are read from the top down; then the text scrolls and the line being read stays in place.
+    function tpApply() {
+      const text = document.getElementById('tpText');
+      if (!text || !tp.pace) return;
+      const pace = tp.pace, depth = tpDepth(tp.progress), hold = tpLineHeight() * tpReadLine();
+      tp.offset = Math.max(0, depth - hold);
+      text.style.transform = `translateY(${-tp.offset}px)`;
+      document.getElementById('tpPanel').style.setProperty('--arrow', Math.min(depth, hold) + 'px');
+      const view = text.parentElement, mask = tpMask();
+      view.style.webkitMaskImage = view.style.maskImage = mask;
+      let read = pace.readAt.findIndex(end => end > tp.progress);
+      if (read < 0) read = pace.total;
+      if (read !== pace.shown) { pace.words.forEach((word, index) => word.classList.toggle('read', index < read)); pace.shown = read; }
+    }
     function tpSpeed(step) { tp.wpm = Math.min(TP_MAX_WPM, Math.max(TP_MIN_WPM, tp.wpm + step)); tpStoreSettings(); tpRenderLibrary(); tpUpdate(); }
     function tpSize(step) {
       const size = Math.min(TP_MAX_SIZE, Math.max(TP_MIN_SIZE, tp.size + step));
-      tp.offset *= size / tp.size;
       tp.size = size;
       tpStoreSettings();
       tpRenderLibrary();
@@ -4445,10 +4516,8 @@
       document.getElementById('tpNote').hidden = !(tp.script && !cam.front) || host.on;
       document.getElementById('hbScript').classList.toggle('on', Boolean(tp.script));
       document.getElementById('camScriptBtn').classList.toggle('on', Boolean(tp.script));
-      // In a meeting the script sits under the top bar and the banners; on the reporter camera, under the top row.
-      const bars = document.getElementById('hostBars');
-      if (host.on && panel.parentElement !== bars) bars.insertBefore(panel, bars.querySelector('.hb-bottom'));
-      if (!host.on && panel.parentElement !== el) el.insertBefore(panel, document.getElementById('tpNote'));
+      el.classList.toggle('has-script', isShown);
+      hostPlaceScript();
       camSyncReading();
       if (!tp.script) { tp.builtKey = ''; return; }
       const key = [tp.script.id, tp.script.updatedAt, tp.size, tpLines()].join('|');
@@ -4457,15 +4526,22 @@
         panel.style.setProperty('--lh', tpLineHeight() + 'px');
         panel.style.setProperty('--lines', tpLines());
         panel.style.setProperty('--read', tpReadLine());
-        const mask = tpMask();
+        // Every word in its own span, so it can change colour once it's read; line breaks mark a breath.
+        let isNewParagraph = false;
+        const words = tp.script.body.trim().split(/(\s+)/).map(part => {
+          if (/^\s+$/.test(part)) { isNewParagraph = part.includes('\n'); return csEscape(part); }
+          const span = `<span class="w"${isNewParagraph ? ' data-breath="1"' : ''}>${csEscape(part)}</span>`;
+          isNewParagraph = false;
+          return span;
+        }).join('');
         panel.innerHTML =
-          `<div class="tp-view" onclick="tpToggle()" style="-webkit-mask-image:${mask}; mask-image:${mask}">` +
-            `<div class="tp-text" id="tpText" style="font-size:${tp.size}px">` +
-            tp.script.body.trim().split(/\n\s*\n/).map(paragraph => `<p>${csEscape(paragraph).replace(/\n/g, '<br>')}</p>`).join('') + '</div></div>' +
+          `<div class="tp-view" onclick="tpToggle()"><div class="tp-text" id="tpText" style="font-size:${tp.size}px">${words}</div></div>` +
           '<i class="tp-arrow l"></i><i class="tp-arrow r"></i>' +
           '<div class="tp-status"><span id="tpStatus"></span></div>';
-        tpApply();
+        // Not laid out while the panel is hidden: measured when it shows.
+        tp.pace = null;
       }
+      if (isShown && !tp.pace) { tpMeasure(); tpApply(); }
       tpUpdate();
     }
     // The countdown in the middle of the screen: a new ring for each number, so its animation starts again.
@@ -4486,12 +4562,13 @@
       tpRenderCountdown();
       const isRunning = tp.isPlaying || tp.countdown > 0;
       const idleHint = host.on ? 'Tap the script to start'
+        : cam.phase === 'connecting' ? "Starts when you're live"
         : cam.phase !== 'idle' ? 'Tap the script to go on'
         : cam.mode === 'live' ? 'Starts when you go live · tap to try it' : 'Starts when you record · tap to try it';
       status.textContent = tp.isAtEnd ? 'End of script · tap to start again'
         : tp.isPlaying && tp.isWaiting ? 'Waiting for your voice'
         : isRunning ? ''
-        : tp.offset > 0 ? 'Paused · tap the script to go on' : idleHint;
+        : tp.progress > 0 ? 'Paused · tap the script to go on' : idleHint;
     }
 
     // ── Recordings (RecordingFolder / RecordingsScreen.kt): files under Download/CloudReel, a tab per folder ──
@@ -4549,6 +4626,7 @@
     }
     function recSet(key, value) { recFilter[key] = value; if (key !== 'sort') recSelected.clear(); recRender(); }
     function recClearFilters() { Object.assign(recFilter, { date: 'all', upload: 'all', sort: 'newest' }); recSelected.clear(); recRender(); }
+    function recCount(count) { return count === 1 ? '1 file' : count + ' files'; }
     function recRender() {
       document.getElementById('recTabs').innerHTML = REC_FOLDERS.map(folder =>
         `<button class="${folder === recFolder ? 'on' : ''}" onclick="recFolder='${folder}'; recSelected.clear(); recRender()">${folder}</button>`).join('');
@@ -4559,7 +4637,7 @@
       [...recSelected].forEach(id => { if (!clips.some(clip => clip.id === id)) recSelected.delete(id); });
       document.getElementById('recBulk').innerHTML = inFolder.length === 0 ? '' :
         `<input type="checkbox" ${clips.length && recSelected.size === clips.length ? 'checked' : ''} ${clips.length ? '' : 'disabled'} onchange="recSelectAll(this.checked)">` +
-        `<span>${recSelected.size ? recSelected.size + ' selected' : recIsNarrowing() ? `${clips.length} of ${inFolder.length} files` : clips.length + ' files'}</span>` +
+        `<span>${recSelected.size ? recSelected.size + ' selected' : recIsNarrowing() ? `${clips.length} of ${recCount(inFolder.length)}` : recCount(clips.length)}</span>` +
         `<button ${recSelected.size ? '' : 'disabled'} onclick="recUpload([...recSelected]); recSelected.clear(); recRender()" title="Upload selected"><span class="material-icons">upload</span></button>` +
         `<button ${recSelected.size ? '' : 'disabled'} onclick="recAskDelete([...recSelected])" title="Delete selected"><span class="material-icons">delete</span></button>`;
       document.getElementById('recList').innerHTML = inFolder.length === 0
@@ -4716,7 +4794,7 @@
     const CAM_QUALITY = [['720p 30', '720P'], ['720p 60', '720P60'], ['1080p 30', '1080P'], ['1080p 60', '1080P60']];
     const CAM_LENSES = ['Back (auto)', 'Back wide (1×)', 'Back ultra wide (0.5×)'];
     // shortcut: the simulator can't see real devices, so it lists what a phone with a wired headset plugged in shows
-    const CAM_MICS = ['Default', 'Phone microphone', 'Wired headset'];
+    const CAM_MICS = ['Default', 'Built-in microphone', 'Wired headset'];
     Object.assign(cam, { lens: 'Back (auto)', micInput: 'Default', meetingAudio: true });
 
     // The format opens the quick quality list; a second tap while the full panel is open closes that panel.
@@ -4827,8 +4905,8 @@
         ['#hostInviteCard', 'person_add', 'Invite people', 'Send people an invite link. They wait until you let them in.'],
         ['#hbVideo', 'videocam', 'Camera', "Turn your video off or on. While it's off, others see your initials."],
         ['#hbMic', 'mic', 'Mic', 'Mute or unmute your microphone.'],
-        ['#hbShareBtn', 'screen_share', 'Share screen', "Show your phone's screen to everyone in the meeting."],
-        ['#hbRecord', 'fiber_manual_record', 'Record', 'Saves your own camera and mic on this phone, not the whole meeting.'],
+        ['#hbShareBtn', 'screen_share', 'Share screen', "Show your screen to everyone in the meeting."],
+        ['#hbRecord', 'fiber_manual_record', 'Record', 'Saves your own camera and mic on this device, not the whole meeting.'],
         ['#hbLeave', 'call_end', 'Leave', "Leave the meeting. You're asked before you go."]
       ];
     }

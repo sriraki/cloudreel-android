@@ -1,6 +1,5 @@
 package com.cloudreel.mobile.ui.streamer
 
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -40,19 +39,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import com.cloudreel.mobile.ui.teleprompter.TeleprompterIcon
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.ScreenShare
-import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
@@ -74,9 +73,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -88,12 +87,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -107,11 +107,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.cloudreel.mobile.theme.CRMagenta
-import com.cloudreel.mobile.theme.InfoBlue
 import com.cloudreel.mobile.theme.ErrorRed
+import com.cloudreel.mobile.theme.InfoBlue
 import com.cloudreel.mobile.theme.SuccessGreen
 import com.cloudreel.mobile.theme.WarningAmber
 import com.cloudreel.mobile.ui.components.CloudReelTopBar
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterIcon
 import kotlin.math.roundToInt
 
 // The floating self tile starts above the bottom bar and is dragged only between the bars, so it never covers a button.
@@ -277,8 +278,8 @@ private fun GuestAvatar(guest: Guest, size: Dp = 40.dp) {
  * Meeting controls over the gallery, as in Teams or Zoom. Top: call time, switch camera, people.
  * Bottom: camera, mic, then (host only) share, record, and the red leave button.
  * A REC badge stays on screen while this phone records.
- * The screen-share and waiting-room banners stay visible when the bars hide, and so does the host's script
- * ([scriptPanel]), under them. [onScript] (host only) puts the teleprompter icon in the top bar.
+ * The screen-share and waiting-room banners stay visible when the bars hide. [onTopHeight] tells how far down the top bar
+ * and banners reach, so the host's script keeps clear of them. [onScript] (host only) puts the teleprompter icon in the top bar.
  */
 @Composable
 fun MeetingBars(
@@ -297,12 +298,12 @@ fun MeetingBars(
     onDeny: (Guest) -> Unit,
     onHelp: () -> Unit,
     onScript: (() -> Unit)? = null,
-    scriptPanel: (@Composable () -> Unit)? = null
+    onTopHeight: (Int) -> Unit = {}
 ) {
     val topBarAlpha by animateFloatAsState(if (isVisible) 1f else 0f, label = "topBarAlpha")
     val isRecording = state.recordingFolder != null
     Box(Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+        Column(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { onTopHeight(it.height) }) {
             // The top bar fades but keeps its space, so the banners below never jump under a finger aimed at People.
             // While hidden its buttons are off, so taps fall through to the gallery and bring the bars back.
             Row(
@@ -372,7 +373,6 @@ fun MeetingBars(
                     )
                 }
             }
-            scriptPanel?.invoke()
         }
         AnimatedVisibility(visible = isVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             Row(

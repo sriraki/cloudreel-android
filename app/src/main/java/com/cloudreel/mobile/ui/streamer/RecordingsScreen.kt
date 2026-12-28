@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -111,16 +113,20 @@ fun RecordingsScreen(
             }
         }
 
-        ScrollableTabRow(selectedTabIndex = selectedFolder.ordinal, edgePadding = 8.dp) {
-            RecordingFolder.entries.forEach { folder ->
-                Tab(
-                    selected = folder == selectedFolder,
-                    onClick = {
-                        selectedFolder = folder
-                        selectedFiles = emptySet()
-                    },
-                    text = { Text(folder.label) }
-                )
+        // The tab row's own line ends with its last tab, so on a wide screen the line is drawn here, edge to edge.
+        Box(Modifier.fillMaxWidth().background(TabRowDefaults.primaryContainerColor)) {
+            HorizontalDivider(Modifier.align(Alignment.BottomCenter))
+            ScrollableTabRow(selectedTabIndex = selectedFolder.ordinal, containerColor = Color.Transparent, edgePadding = 8.dp, divider = {}) {
+                RecordingFolder.entries.forEach { folder ->
+                    Tab(
+                        selected = folder == selectedFolder,
+                        onClick = {
+                            selectedFolder = folder
+                            selectedFiles = emptySet()
+                        },
+                        text = { Text(folder.label) }
+                    )
+                }
             }
         }
 
@@ -189,8 +195,8 @@ fun RecordingsScreen(
             Text(
                 text = when {
                     selectedFiles.isNotEmpty() -> "${selectedFiles.size} selected"
-                    filters.isNarrowing -> "${clips.size} of ${folderClips.size} files"
-                    else -> "${clips.size} files"
+                    filters.isNarrowing -> "${clips.size} of ${fileCount(folderClips.size)}"
+                    else -> fileCount(clips.size)
                 },
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium

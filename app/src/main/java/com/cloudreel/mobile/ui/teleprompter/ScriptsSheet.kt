@@ -1,6 +1,7 @@
 package com.cloudreel.mobile.ui.teleprompter
 
 import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -11,6 +12,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +38,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -169,7 +174,7 @@ fun TeleprompterSheet(
                             Spacer(Modifier.height(8.dp))
                             Text("No scripts yet", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Write one, paste it from another app, or import a .txt file. Scripts stay on this phone.",
+                                "Write one, paste it from another app, or import a .txt file. Scripts stay on this device.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -197,7 +202,7 @@ fun TeleprompterSheet(
     if (isDeleteConfirmOpen && deleting != null) {
         ConfirmDialog(
             title = "Delete this script?",
-            message = "\"${deleting.original.displayTitle}\" will be removed from this phone.",
+            message = "\"${deleting.original.displayTitle}\" will be removed from this device.",
             confirmText = "Delete",
             onConfirm = {
                 isDeleteConfirmOpen = false
@@ -215,6 +220,12 @@ fun TeleprompterSheet(
 @Composable
 private fun ReadingSettings(settings: TeleprompterSettings, onChange: (TeleprompterSettings) -> Unit) {
     val shape = RoundedCornerShape(16.dp)
+    val configuration = LocalConfiguration.current
+    val isTablet = isTabletWidth(configuration.smallestScreenWidthDp)
+    val isSideways = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val textSize = settings.textSp(isTablet, isSideways)
+    val maxTextSize = maxScriptTextSp(configuration.smallestScreenWidthDp)
+    val camera = rememberFrontCamera()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -234,13 +245,13 @@ private fun ReadingSettings(settings: TeleprompterSettings, onChange: (Telepromp
         )
         Stepper(
             label = "Text size",
-            value = "${settings.textSizeSp}",
-            canDecrease = settings.textSizeSp > MIN_SCRIPT_TEXT_SP,
-            canIncrease = settings.textSizeSp < MAX_SCRIPT_TEXT_SP,
+            value = "$textSize",
+            canDecrease = textSize > MIN_SCRIPT_TEXT_SP,
+            canIncrease = textSize < maxTextSize,
             decreaseLabel = "Smaller text",
             increaseLabel = "Bigger text",
-            onDecrease = { onChange(settings.copy(textSizeSp = (settings.textSizeSp - SCRIPT_TEXT_STEP_SP).coerceAtLeast(MIN_SCRIPT_TEXT_SP))) },
-            onIncrease = { onChange(settings.copy(textSizeSp = (settings.textSizeSp + SCRIPT_TEXT_STEP_SP).coerceAtMost(MAX_SCRIPT_TEXT_SP))) }
+            onDecrease = { onChange(settings.withTextSp((textSize - SCRIPT_TEXT_STEP_SP).coerceAtLeast(MIN_SCRIPT_TEXT_SP), isTablet, isSideways)) },
+            onIncrease = { onChange(settings.withTextSp((textSize + SCRIPT_TEXT_STEP_SP).coerceAtMost(maxTextSize), isTablet, isSideways)) }
         )
         Row(
             modifier = Modifier
@@ -254,6 +265,39 @@ private fun ReadingSettings(settings: TeleprompterSettings, onChange: (Telepromp
                 Text("Works while you're live or recording", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = settings.isPauseWhenSilent, onCheckedChange = { onChange(settings.copy(isPauseWhenSilent = it)) })
+        }
+        ScriptPosition(
+            chosen = if (camera.cutout == null) camera.place(settings, isTablet, isSideways) else null,
+            isSideways = isSideways,
+            onChoose = { onChange(camera.withPlace(settings, it, isSideways)) }
+        )
+    }
+}
+
+/** Automatic when Android tells where the front camera is. Otherwise ([chosen] isn't null) the reader picks the place nearest to it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScriptPosition(chosen: ScriptPlace?, isSideways: Boolean, onChoose: (ScriptPlace) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(
+            when {
+                chosen == null -> "Script position"
+                isSideways -> "Script position, sideways"
+                else -> "Script position, upright"
+            },
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Text(
+            if (chosen == null) "Automatic, next to the front camera" else "This device can't tell where its front camera is. Pick the place nearest to it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (chosen != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ScriptPlace.entries.forEach { place ->
+                    FilterChip(selected = place == chosen, onClick = { onChoose(place) }, label = { Text(place.label) })
+                }
+            }
         }
     }
 }

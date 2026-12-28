@@ -77,6 +77,7 @@ import com.cloudreel.mobile.theme.LocalThemeController
 import com.cloudreel.mobile.theme.forTheme
 import com.cloudreel.mobile.ui.components.CloudReelHeader
 import com.cloudreel.mobile.ui.components.SignOutDialog
+import com.cloudreel.mobile.ui.components.contentWidth
 import com.cloudreel.mobile.ui.home.HomeViewModel
 
 private val LiveGradient = Brush.linearGradient(listOf(ErrorRed, CRMagenta))
@@ -119,6 +120,7 @@ fun CategorySelectionScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .contentWidth()
                     .heightIn(min = maxHeight)
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 24.dp),

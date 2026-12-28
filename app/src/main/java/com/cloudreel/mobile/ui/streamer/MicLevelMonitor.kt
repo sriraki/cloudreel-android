@@ -57,7 +57,7 @@ fun listMicInputs(audioManager: AudioManager): List<MicInput> =
         .distinctBy { it.label }
 
 private fun micLabel(type: Int): String? = when (type) {
-    AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Phone microphone"
+    AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Built-in microphone"
     AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Wired headset"
     AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "USB microphone"
     AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth headset"

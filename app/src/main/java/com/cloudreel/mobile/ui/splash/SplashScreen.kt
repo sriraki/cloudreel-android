@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import com.cloudreel.mobile.R
+import com.cloudreel.mobile.ui.components.DarkSystemBars
 
 /** Plays the CloudReel logo reveal (res/raw/splash_reveal.mp4, with sound), then moves on. */
 @Composable
@@ -35,6 +36,8 @@ fun SplashScreen(
             is SplashNavigationTarget.Idle -> Unit
         }
     }
+
+    DarkSystemBars()
 
     BoxWithConstraints(
         modifier = Modifier

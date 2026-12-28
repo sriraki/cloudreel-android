@@ -102,4 +102,11 @@ class ClipFiltersTest {
         assertEquals("720p landscape", formatClipResolution(ClipDetails(1_000, 1280, 720)))
         assertNull(formatClipResolution(ClipDetails(1_000, 0, 0)))
     }
+
+    @Test
+    fun oneFileIsNotPlural() {
+        assertEquals("0 files", fileCount(0))
+        assertEquals("1 file", fileCount(1))
+        assertEquals("8 files", fileCount(8))
+    }
 }

@@ -124,3 +124,23 @@ These replace the script position and controls rules above.
 - **Pause when silent** no longer holds the script once its last line is in view, so a reader who has finished isn't left waiting for the controls.
 - **Stop** ends the broadcast at once when the script has ended. Before that, and from Back, it still asks.
 - **Four lines** upright instead of five: one read, two bright, one coming. Meetings keep five; landscape keeps three.
+
+## On a tablet
+
+- **The dark fade behind the script** runs edge to edge when upright, also where the text itself stops short of the edges. In landscape it covers the lens's half and softens out at both sides.
+- **Text size** has its own settings on a tablet (shorter side 600 dp or more): 48 upright and 40 sideways to start with, up to 72. Phones keep 26, up to 36.
+- **Orientation:** a chosen 16:9 or 9:16 now holds even when the device's auto-rotate is on. Each visit starts on Auto with auto-rotate on, and upright with it off.
+- **System bars** are dark on the splash, the camera, in meetings and on the clip preview.
+- **Home, sign-in, meeting entry, device setup and relay** keep their buttons and fields in a centred column of up to 560 dp.
+- **Stream live shows exactly what is recorded** on a tablet, with black around it. A phone still fills its screen.
+- **Stream live controls** are a quarter bigger on a tablet, and keep room for Android's status bar, which comes up for a few seconds whenever the camera starts.
+- **On every device:** there is room under the script's last line for Telugu and Hindi marks, and while connecting the hint says "Starts when you're live".
+
+## Next to the camera, and following the reader
+
+- **Finding the camera:** a hole or notch in the screen tells the app exactly where the front camera is, also in a corner and when the device is turned. A camera in the border can't be found, so the teleprompter drawer then shows "Script position": top left, top centre, top right, left side or right side, chosen separately for upright and sideways. It starts at the top centre, or on a phone held sideways, beside the camera.
+- **Placement:** under a camera at the top, moved towards a corner one, or beside one at a side with the line being read level with it. Lines are centred. Controls stay where they are; the script makes room while they show.
+- **Six lines:** two read, the one being read and three to come. Four on a phone held sideways.
+- **Follow-through:** words turn light blue as they're read, at the speed in words a minute (a long word takes longer than a short one), and wait when the reader stops talking.
+- **Countdown:** sideways it goes to the free side, so it doesn't cover the script.
+- **Later:** following the reader's own voice. It needs Android 13 or newer and a test of how well Telugu is understood while recording.

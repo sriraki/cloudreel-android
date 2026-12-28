@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
@@ -164,6 +163,10 @@ fun StreamerControls(
     micInputs: List<MicInput>,
     // The phone's own auto-rotate is on: the screen already follows the phone, so the Rotate button steps aside.
     isSystemAutoRotate: Boolean,
+    // Room at the top for Android's status bar, where it can come up over the controls ([rememberStatusBarRoom]).
+    topRoom: Dp,
+    // Black room under a tablet's picture in landscape: the level and network strip stays on the picture.
+    bottomRoom: Dp,
     actions: StreamerActions
 ) {
     var isQualityMenuOpen by remember { mutableStateOf(false) }
@@ -258,7 +261,7 @@ fun StreamerControls(
             modifier = Modifier
                 .fillMaxSize()
                 .displayCutoutPadding()
-                .statusBarsPadding()
+                .padding(top = topRoom)
                 .navigationBarsPadding()
                 .padding(12.dp)
         ) {
@@ -333,7 +336,7 @@ fun StreamerControls(
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = OVERLAY_TOUCH_SIZE + 8.dp, end = SHUTTER_COLUMN_SPACE + ZOOM_COLUMN_SPACE + 12.dp, bottom = LANDSCAPE_STRIP_SPACE),
+                        .padding(start = OVERLAY_TOUCH_SIZE + 8.dp, end = SHUTTER_COLUMN_SPACE + ZOOM_COLUMN_SPACE + 12.dp, bottom = LANDSCAPE_STRIP_SPACE + bottomRoom),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) { panels() }
             } else {
@@ -377,7 +380,7 @@ fun StreamerControls(
         // Landscape level and network strip, centred on the whole screen: the camera hole pads only one side.
         if (isLandscape) {
             Row(
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp + bottomRoom),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {

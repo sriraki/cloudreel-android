@@ -52,6 +52,7 @@ import com.cloudreel.mobile.theme.CRViolet
 import com.cloudreel.mobile.theme.ErrorRed
 import com.cloudreel.mobile.theme.forTheme
 import com.cloudreel.mobile.ui.components.BottomActionBar
+import com.cloudreel.mobile.ui.components.contentWidth
 import com.cloudreel.mobile.ui.components.CloudReelTopBar
 import com.cloudreel.mobile.ui.components.CloudReelInputField
 import com.cloudreel.mobile.ui.components.ConfirmDialog
@@ -115,6 +116,7 @@ fun LoginScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .contentWidth()
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.Start
             ) {

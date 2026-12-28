@@ -50,6 +50,7 @@ import com.cloudreel.mobile.R
 import com.cloudreel.mobile.theme.ErrorRed
 import com.cloudreel.mobile.theme.SuccessGreen
 import com.cloudreel.mobile.ui.components.BottomActionBar
+import com.cloudreel.mobile.ui.components.contentWidth
 import com.cloudreel.mobile.ui.components.CloudReelInputField
 import com.cloudreel.mobile.ui.components.CloudReelTopBar
 import com.cloudreel.mobile.ui.components.ConfirmDialog
@@ -124,15 +125,16 @@ private fun ColumnScope.EnterReporterCode(
             .weight(1f)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            .contentWidth()
             .padding(horizontal = 16.dp)
     ) {
         Text(
-            "Your phone will send part of a reporter's live video over your mobile data, so their stream doesn't drop. Your camera isn't used.",
+            "This device will send part of a reporter's live video over your mobile data, so their stream doesn't drop. Your camera isn't used.",
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Enter the relay code shown on the reporter's phone, or scan its QR code. Keep both phones on the same Wi-Fi.",
+            "Enter the relay code shown on the reporter's screen, or scan its QR code. Keep both devices on the same Wi-Fi.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -195,6 +197,7 @@ private fun ColumnScope.ConnectedToReporter(reporterCode: String, onDisconnect: 
             .weight(1f)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            .contentWidth()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -207,7 +210,7 @@ private fun ColumnScope.ConnectedToReporter(reporterCode: String, onDisconnect: 
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text("Connected to", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Reporter's phone · $reporterCode", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text("Reporter's device · $reporterCode", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             // shortcut: no bonding link yet, so this always waits; show the reporter's live state once the server reports it.
             Text("Waiting for the reporter to go live", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -218,7 +221,7 @@ private fun ColumnScope.ConnectedToReporter(reporterCode: String, onDisconnect: 
         ValueLine("Received from the server", "0.0 MB")
         if (!hasMobileData) {
             Text(
-                "No mobile data on this phone. Turn on mobile data so it can be shared.",
+                "No mobile data on this device. Turn on mobile data so it can be shared.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = ErrorRed
             )

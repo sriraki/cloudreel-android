@@ -61,6 +61,10 @@ class CameraSession(private val context: Context) {
     val hasSeparateWideLens: Boolean
         get() = wideLensZoom != null
 
+    /** The recorded picture's long side over its short side, so a tablet can show exactly what is recorded. */
+    var recordedAspect: Float = 16f / 9f
+        private set
+
     val exposureRange: IntRange
         get() = camera?.cameraInfo?.exposureState?.exposureCompensationRange
             ?.let { it.lower..it.upper } ?: 0..0
@@ -97,11 +101,14 @@ class CameraSession(private val context: Context) {
                     720 -> Quality.HD
                     else -> Quality.SD
                 }
+                recordedAspect = QualitySelector.getResolution(provider.getCameraInfo(selector), quality)
+                    ?.let { maxOf(it.width, it.height).toFloat() / minOf(it.width, it.height) }
+                    ?: (16f / 9f)
                 // 50 and 60 fps depend on the phone; without a matching range the camera picks its own rate.
                 val supportedRanges = provider.getCameraInfo(selector).supportedFrameRateRanges
                 val frameRate = format.captureFps?.takeIf { fps -> supportedRanges.any { it.upper == fps } }
                 if (format.captureFps != null && frameRate == null) {
-                    onMessage("${format.captureFps} fps is not supported on this phone, using auto frame rate")
+                    onMessage("${format.captureFps} fps is not supported on this device, using auto frame rate")
                 }
                 // Flipping keeps the same capture, so a running (persistent) recording carries on with the other lens.
                 val reusableCapture = videoCapture.takeIf { format == captureFormat && frameRate == captureFrameRate }

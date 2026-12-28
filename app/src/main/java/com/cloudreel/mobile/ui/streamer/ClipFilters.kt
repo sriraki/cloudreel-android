@@ -71,6 +71,9 @@ fun filterClips(
         }
 }
 
+/** "1 file", "8 files". */
+fun fileCount(count: Int): String = if (count == 1) "1 file" else "$count files"
+
 /** When the recording started: the file is last written when it ends. */
 fun clipStartedAt(item: RecordingItem, durationMs: Long?): Long = item.modifiedAt - (durationMs ?: 0L)
 

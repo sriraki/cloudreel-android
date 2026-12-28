@@ -1,23 +1,17 @@
 package com.cloudreel.mobile.ui.streamer
 
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowCompat
-import androidx.compose.ui.platform.LocalView
-import android.provider.Settings
-import android.os.Looper
-import android.os.Handler
-import android.database.ContentObserver
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.CompositionLocalProvider
-import android.media.AudioManager
-import android.media.AudioDeviceInfo
-import android.media.AudioDeviceCallback
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.database.ContentObserver
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.projection.MediaProjectionManager
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -37,54 +31,77 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.cloudreel.mobile.theme.CRMagenta
+import com.cloudreel.mobile.ui.components.DarkSystemBars
 import com.cloudreel.mobile.ui.components.GradientButton
-import com.cloudreel.mobile.ui.components.rememberCameraPermission
 import com.cloudreel.mobile.ui.components.SecondaryButton
+import com.cloudreel.mobile.ui.components.rememberCameraPermission
+import com.cloudreel.mobile.ui.teleprompter.ScreenEdge
 import com.cloudreel.mobile.ui.teleprompter.ScriptHiddenNote
-import com.cloudreel.mobile.ui.teleprompter.TeleprompterSheet
 import com.cloudreel.mobile.ui.teleprompter.TeleprompterCountdown
-import com.cloudreel.mobile.ui.teleprompter.TeleprompterText
 import com.cloudreel.mobile.ui.teleprompter.TeleprompterSettings
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterSheet
 import com.cloudreel.mobile.ui.teleprompter.TeleprompterState
-import com.cloudreel.mobile.ui.teleprompter.rememberIsLensOnLeft
-import kotlinx.coroutines.delay
+import com.cloudreel.mobile.ui.teleprompter.TeleprompterText
+import com.cloudreel.mobile.ui.teleprompter.isTabletWidth
+import com.cloudreel.mobile.ui.teleprompter.placeAtLens
+import com.cloudreel.mobile.ui.teleprompter.readingLineCentre
+import com.cloudreel.mobile.ui.teleprompter.rememberFrontCamera
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 
 @Composable
@@ -109,29 +126,23 @@ fun StreamerScreen(
         }
     }
 
-    // With the phone's auto-rotate off, Stream live always opens in portrait (even after a landscape session saved
-    // Landscape) and the Rotate button turns it; with auto-rotate on, the screen just follows the phone.
-    // Saveable, so coming back from Settings or Recordings keeps the visit's rotation.
-    rememberSaveable {
-        if (!isMeeting) viewModel.update { it.copy(settings = it.settings.copy(previewOrientation = PreviewOrientation.PORTRAIT)) }
+    // Each visit to Stream live starts from the device's own auto-rotate (even after a landscape session saved
+    // Landscape): on, the screen follows the device; off, it opens in portrait and the Rotate button turns it. A choice
+    // of 16:9 or 9:16 in the settings then holds either way.
+    // Saveable, so coming back from Settings or Recordings keeps the visit's choice.
+    val isSystemAutoRotate = rememberSystemAutoRotate()
+    rememberSaveable(isSystemAutoRotate) {
+        val start = if (isSystemAutoRotate) PreviewOrientation.AUTO else PreviewOrientation.PORTRAIT
+        if (!isMeeting) viewModel.update { it.copy(settings = it.settings.copy(previewOrientation = start)) }
         true
     }
 
-    // The camera screen follows Settings > Advanced > Preview orientation; the rest of the app keeps its default.
-    // A meeting has no rotate button, so its screen always follows the phone.
-    val isSystemAutoRotate = rememberSystemAutoRotate()
+    // The camera screen follows the Orientation setting; the rest of the app keeps its default.
+    // A meeting has no rotate button, so its screen always follows the device.
     val previewOrientation = viewModel.uiState.collectAsState().value.settings.previewOrientation
     DisposableEffect(previewOrientation, isMeeting, isSystemAutoRotate) {
         val activity = context.findActivity()
-        activity?.requestedOrientation = when {
-            isMeeting -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-            isSystemAutoRotate -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-            else -> when (previewOrientation) {
-            PreviewOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-            PreviewOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            PreviewOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            }
-        }
+        activity?.requestedOrientation = cameraOrientation(isMeeting, isSystemAutoRotate, previewOrientation)
         // The rest of the app is portrait; going back to "unspecified" left home stuck sideways after a 16:9 broadcast.
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
     }
@@ -146,6 +157,8 @@ fun StreamerScreen(
         insetsController?.hide(WindowInsetsCompat.Type.statusBars())
         onDispose { insetsController?.show(WindowInsetsCompat.Type.statusBars()) }
     }
+
+    DarkSystemBars()
 
     if (cameraPermission.isGranted) {
         CameraContent(viewModel, onNavigateBack, onOpenRecordings, onOpenSettings, isMeeting, onLeaveMeeting, isSystemAutoRotate)
@@ -353,7 +366,6 @@ private fun CameraContent(
     // ── Teleprompter ──────────────────────────────────────────────────────────
     // Reporters and hosts can read a script near the lens; guests and relay phones never see it.
     val teleprompter = remember { TeleprompterState() }
-    val isLensOnLeft = rememberIsLensOnLeft()
     var isScriptSheetOpen by remember { mutableStateOf(false) }
     // A different script, or the same one edited, starts from its first line.
     LaunchedEffect(state.script?.id, state.script?.updatedAtMillis) { teleprompter.reset() }
@@ -393,49 +405,113 @@ private fun CameraContent(
             viewModel.showMessage("Double-tap the screen to show the controls")
         }
     }
-    // Anyone can use the teleprompter, signed in or not: scripts stay on this phone.
+    // Anyone can use the teleprompter, signed in or not: scripts stay on this device.
     fun openScripts() {
         isScriptSheetOpen = true
     }
     val teleprompterSettings = state.settings.teleprompter
-    // Upright: four lines for the reporter, so the script covers less of the person, and five in a meeting. Three when
-    // the phone is sideways.
-    val scriptLines = when {
-        isLandscape -> 3
-        isMeeting -> 5
-        else -> 4
-    }
+    // Six lines: two read, the one being read and three to come. A phone on its side only has the height for four.
+    val scriptLines = if (isLandscape && !isTabletWidth(LocalConfiguration.current.smallestScreenWidthDp)) 4 else 6
+    // A tablet is held further away than a phone: its camera controls are a quarter bigger.
+    val isTablet = isTabletWidth(LocalConfiguration.current.smallestScreenWidthDp)
+    val controlScale = if (isTablet) TABLET_CONTROL_SCALE else 1f
+    val statusBarRoom = rememberStatusBarRoom(isNeeded = isTablet || !isLandscape)
+    // The script goes next to the front camera, or where the reader chose when the device can't tell where that is.
+    val lensSpot = rememberFrontCamera().scriptSpot(teleprompterSettings, isTablet, isLandscape)
+    val scriptTextSp = teleprompterSettings.textSp(isTablet, isLandscape)
     // The script on the front camera; on the back camera a short note in its place, and the script keeps its place.
-    val scriptPanel = @Composable { placement: Modifier, idleHint: String, scrimReachUp: Dp ->
+    val scriptPanel = @Composable { placement: Modifier, notePlacement: Modifier, idleHint: String, scrimReachUp: Dp ->
         state.script?.let { script ->
             if (state.isFrontCamera) {
                 TeleprompterText(
                     script = script,
                     state = teleprompter,
                     settings = teleprompterSettings,
+                    textSizeSp = scriptTextSp,
                     lines = scriptLines,
                     audioLevel = state.audioLevel,
                     isMicMuted = state.isMicMuted,
                     idleHint = idleHint,
                     modifier = placement,
-                    scrimReachUp = scrimReachUp
+                    scrimReachUp = scrimReachUp,
+                    lensEdge = lensSpot.edge
                 )
             } else {
-                ScriptHiddenNote(placement)
+                ScriptHiddenNote(notePlacement)
             }
         }
     }
-    // The controls never move for the script. In portrait the script sits under them, and slides up to the lens while
-    // they're hidden.
+    // The controls never move for the script: it sits next to them, and slides up to the lens while they're hidden.
+    var meetingTopHeight by remember { mutableIntStateOf(0) }
+    val hasMeetingBanner = isMeeting && (isScreenSharing || state.waitingGuests.isNotEmpty())
+    val topBesideControls = when {
+        isMeeting -> with(LocalDensity.current) { meetingTopHeight.toDp() } + SCRIPT_TOP_AT_LENS
+        isLandscape -> statusBarRoom + SCRIPT_TOP_LANDSCAPE * controlScale
+        else -> statusBarRoom + SCRIPT_TOP_UNDER_CONTROLS * controlScale
+    }
     val scriptTop by animateDpAsState(
         targetValue = when {
-            isLandscape -> SCRIPT_TOP_LANDSCAPE
-            isOverlayVisible -> SCRIPT_TOP_UNDER_CONTROLS
+            isOverlayVisible || hasMeetingBanner -> topBesideControls
+            // The host's REC badge stays at the top while the bars are hidden.
+            isMeeting && state.recordingFolder != null -> SCRIPT_TOP_UNDER_BADGE
             else -> SCRIPT_TOP_AT_LENS
         },
         animationSpec = tween(SCRIPT_SLIDE_MS),
         label = "scriptTop"
     )
+    // Room for the controls at both sides, given back while they're hidden.
+    val areSidesTaken = isOverlayVisible && !isMeeting
+    val scriptLeft by animateDpAsState(
+        targetValue = when {
+            areSidesTaken && isLandscape -> SCRIPT_SIDE_TOOLS * controlScale
+            areSidesTaken && lensSpot.isAtSide -> SCRIPT_SIDE_METER * controlScale
+            else -> SCRIPT_SIDE_FREE
+        },
+        animationSpec = tween(SCRIPT_SLIDE_MS),
+        label = "scriptLeft"
+    )
+    val scriptRight by animateDpAsState(
+        targetValue = when {
+            areSidesTaken && isLandscape -> SCRIPT_SIDE_SHUTTER * controlScale
+            areSidesTaken && lensSpot.isAtSide -> SCRIPT_SIDE_METER * controlScale
+            else -> SCRIPT_SIDE_FREE
+        },
+        animationSpec = tween(SCRIPT_SLIDE_MS),
+        label = "scriptRight"
+    )
+    val scriptAtTop = Modifier.displayCutoutPadding().offset { IntOffset(0, scriptTop.roundToPx()) }
+    // The countdown goes to the side the script leaves free; upright there's room for it under the script.
+    val countdownPlace = when {
+        lensSpot.edge == ScreenEdge.LEFT -> BiasAlignment(0.5f, 0f)
+        lensSpot.edge == ScreenEdge.RIGHT -> BiasAlignment(-0.5f, 0f)
+        !isLandscape -> Alignment.Center
+        lensSpot.along > 0.5f -> BiasAlignment(-0.75f, 0f)
+        else -> BiasAlignment(0.75f, 0f)
+    }
+    // The host's invite card is wider: sideways it goes under a script at the top.
+    val invitePlace = when {
+        state.script == null -> Alignment.Center
+        lensSpot.isAtSide || !isLandscape -> countdownPlace
+        else -> BiasAlignment(0f, 0.56f)
+    }
+    val scriptAtLens: @Composable BoxScope.(String) -> Unit = { idleHint ->
+        scriptPanel(
+            Modifier
+                .displayCutoutPadding()
+                .placeAtLens(
+                    spot = lensSpot,
+                    readingCentre = readingLineCentre(scriptTextSp, scriptLines),
+                    left = { scriptLeft },
+                    right = { scriptRight },
+                    top = { scriptTop },
+                    bottom = SCRIPT_BOTTOM_ROOM
+                ),
+            Modifier.align(Alignment.TopCenter).then(scriptAtTop),
+            idleHint,
+            // Under the lens, the fade reaches up to the top of the screen, behind the controls and the camera cutout.
+            topBesideControls + 60.dp
+        )
+    }
 
     // ── Actions ───────────────────────────────────────────────────────────────
     /** Records this phone's camera and mic into [folder]. A Store clip is the session itself; other kinds run alongside. */
@@ -650,6 +726,8 @@ private fun CameraContent(
                     )
                 }
             )
+            // Under the bars, so its dark fade doesn't dim them.
+            if (state.isHostSession && state.script != null) scriptAtLens("Tap the script to start")
             CompositionLocalProvider(LocalGuidedTour provides tour) {
                 MeetingBars(
                     state = state,
@@ -679,25 +757,12 @@ private fun CameraContent(
                     },
                     // Only the host gets the teleprompter in a meeting.
                     onScript = if (state.isHostSession) ::openScripts else null,
-                    scriptPanel = if (state.isHostSession && state.script != null) {
-                        {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                contentAlignment = when {
-                                    !isLandscape -> Alignment.TopCenter
-                                    isLensOnLeft -> Alignment.TopStart
-                                    else -> Alignment.TopEnd
-                                }
-                            ) { scriptPanel(if (isLandscape) Modifier.fillMaxWidth(0.5f) else Modifier, "Tap the script to start", 0.dp) }
-                        }
-                    } else {
-                        null
-                    }
+                    onTopHeight = { meetingTopHeight = it }
                 )
                 if (state.isHostSession && state.guests.isEmpty() && state.waitingGuests.isEmpty()) {
                     InviteCard(
                         onInvite = { participantsTab = ParticipantsTab.ADD },
-                        modifier = Modifier.align(Alignment.Center).tourTarget(TourStep.MEETING_INVITE)
+                        modifier = Modifier.align(invitePlace).tourTarget(TourStep.MEETING_INVITE)
                     )
                 }
             }
@@ -710,48 +775,59 @@ private fun CameraContent(
                 }
             })
         } else {
-            cameraPreview(Modifier.fillMaxSize())
-
-            if (state.isGridOn && isOverlayVisible) GridOverlay()
-
-            focusPoint?.let { point ->
+            // A phone fills its screen with the picture. A tablet's screen is wider than the video, so filling it would show
+            // edges that aren't recorded: there the picture keeps the recorded shape, clear of the navigation bar.
+            val recordedAspect = remember(boundVersion) { cameraSession.recordedAspect }
+            // The black between the bottom of a tablet's picture and the navigation bar.
+            var roomUnderPicture by remember { mutableIntStateOf(0) }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    // A double tap on the black bars counts too.
+                    .pointerInput(toggleOverlays != null) { detectTapGestures(onDoubleTap = toggleOverlays?.let { { _ -> it() } }) }
+                    .then(if (isTablet) Modifier.navigationBarsPadding() else Modifier),
+                contentAlignment = Alignment.TopCenter
+            ) {
                 Box(
-                    Modifier
-                        .offset { IntOffset(point.x.roundToInt() - 36.dp.roundToPx(), point.y.roundToInt() - 36.dp.roundToPx()) }
-                        .size(72.dp)
-                        .border(2.dp, CRMagenta, CircleShape)
-                )
+                    if (isTablet) {
+                        Modifier
+                            .aspectRatio(if (isLandscape) recordedAspect else 1f / recordedAspect, matchHeightConstraintsFirst = !isLandscape)
+                            .blackOutside()
+                            .onGloballyPositioned { roomUnderPicture = (it.parentLayoutCoordinates?.size?.height ?: it.size.height) - it.size.height }
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+                ) {
+                    cameraPreview(Modifier.fillMaxSize())
+
+                    if (state.isGridOn && isOverlayVisible) GridOverlay()
+
+                    focusPoint?.let { point ->
+                        Box(
+                            Modifier
+                                .offset { IntOffset(point.x.roundToInt() - 36.dp.roundToPx(), point.y.roundToInt() - 36.dp.roundToPx()) }
+                                .size(72.dp)
+                                .border(2.dp, CRMagenta, CircleShape)
+                        )
+                    }
+                }
             }
 
-            // The script: full width in portrait, under the controls or up at the lens while they're hidden; on the lens's
-            // side in landscape. The controls' panels open over it.
+            // The script, next to the lens. The controls' panels open over it.
             if (state.script != null) {
-                val placement = when {
-                    !isLandscape -> Modifier.align(Alignment.TopCenter)
-                    isLensOnLeft -> Modifier.align(Alignment.TopStart).padding(start = SCRIPT_LANDSCAPE_START).fillMaxWidth(0.5f)
-                    else -> Modifier.align(Alignment.TopEnd).padding(end = SCRIPT_LANDSCAPE_END).fillMaxWidth(0.5f)
-                }
                 val hint = when {
+                    state.phase == StreamPhase.CONNECTING -> "Starts when you're live"
                     state.isSessionActive -> "Tap the script to go on"
                     state.mode == StreamMode.LIVE -> "Starts when you go live · tap to try it"
                     else -> "Starts when you record · tap to try it"
                 }
-                scriptPanel(
-                    Modifier
-                        .displayCutoutPadding()
-                        .statusBarsPadding()
-                        .offset { IntOffset(0, scriptTop.roundToPx()) }
-                        .then(placement),
-                    hint,
-                    // The fade reaches up to the top of the screen, behind the controls and the camera cutout.
-                    SCRIPT_TOP_UNDER_CONTROLS + 60.dp
-                )
-                // The 3-2-1 before the script starts with the broadcast, big in the middle of the screen.
+                scriptAtLens(hint)
+                // The 3-2-1 before the script starts with the broadcast, big in the middle of the screen, or of its free side.
                 if (state.isFrontCamera) {
                     TeleprompterCountdown(
                         count = teleprompter.countdown,
                         label = "Script starts in",
-                        modifier = Modifier.align(Alignment.Center)
+                        modifier = Modifier.align(countdownPlace)
                     )
                 }
             }
@@ -762,7 +838,11 @@ private fun CameraContent(
                 exit = fadeOut(),
                 modifier = Modifier.fillMaxSize()
             ) {
-                CompositionLocalProvider(LocalGuidedTour provides tour) {
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalGuidedTour provides tour,
+                    LocalDensity provides Density(density.density * controlScale, density.fontScale)
+                ) {
                     StreamerControls(
                         state = state,
                         isLandscape = isLandscape,
@@ -772,6 +852,8 @@ private fun CameraContent(
                         zoomRange = lensZoomRange,
                         micInputs = micInputs,
                         isSystemAutoRotate = isSystemAutoRotate,
+                        topRoom = statusBarRoom / controlScale,
+                        bottomRoom = if (isTablet && isLandscape) with(density) { roomUnderPicture.toDp() } / controlScale else 0.dp,
                         actions = actions
                     )
                 }
@@ -846,6 +928,31 @@ private fun CameraContent(
     }
 }
 
+/** Paints black around the content: the camera view draws its picture past its own bounds, where a clip doesn't reach it. */
+private fun Modifier.blackOutside(): Modifier = drawWithContent {
+    drawContent()
+    val reach = maxOf(size.width, size.height)
+    val wide = Size(size.width + 2 * reach, reach)
+    drawRect(Color.Black, Offset(-reach, -reach), wide)
+    drawRect(Color.Black, Offset(-reach, size.height), wide)
+    drawRect(Color.Black, Offset(-reach, 0f), Size(reach, size.height))
+    drawRect(Color.Black, Offset(size.width, 0f), Size(reach, size.height))
+}
+
+/**
+ * Room for Android's status bar above the controls. The bar is hidden here, but Android still brings it up for a few
+ * seconds whenever the camera starts, and while a drawer is open. Keeping its room all the time means the controls neither
+ * jump nor sit under the clock. The camera cutout often takes that room already; only what is missing is added.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun rememberStatusBarRoom(isNeeded: Boolean): Dp {
+    val density = LocalDensity.current
+    val barHeight = WindowInsets.statusBarsIgnoringVisibility.getTop(density)
+    val cutoutHeight = WindowInsets.displayCutout.getTop(density)
+    return if (isNeeded) with(density) { (barHeight - cutoutHeight).coerceAtLeast(0).toDp() } else 0.dp
+}
+
 @Composable
 private fun GridOverlay() {
     Canvas(Modifier.fillMaxSize()) {
@@ -881,7 +988,7 @@ private fun PermissionGate(
             textAlign = TextAlign.Center
         )
         Text(
-            text = "CloudReel needs your camera and microphone to go live or record. Video stays on this phone until you choose to stream or upload it.",
+            text = "CloudReel needs your camera and microphone to go live or record. Video stays on this device until you choose to stream or upload it.",
             color = Color.White.copy(alpha = 0.7f),
             fontSize = 15.sp,
             textAlign = TextAlign.Center,
@@ -895,21 +1002,37 @@ private fun PermissionGate(
     }
 }
 
+private const val TABLET_CONTROL_SCALE = 1.25f
+
 /** Mic level (0..1) above which the host's tile shows the speaking ring; about -26 dBFS, normal speech. */
 private const val SPEAKING_LEVEL = 0.05f
 private const val MEETING_BARS_HIDE_MS = 5000L
 // Just under 1× still counts as the main lens, so a pinch that settles at 0.99× doesn't swap lenses.
 private const val ZOOM_LENS_SWITCH_MARGIN = 0.02f
 private const val TOUR_START_DELAY_MS = 800L
-// The script's place. Portrait: under the controls (12dp edge, 56dp top bar, 48dp row of dropdowns, 4dp gap), or right
-// under the lens while they're hidden. Landscape: under the top bar, clear of the tools column on the left
-// (12 + 48 + 8) or the zoom and shutter columns on the right (12 + 64 + 100 + 8).
+// The script's place under a lens at the top: under the controls (12dp edge, 56dp top bar, 48dp row of dropdowns, 4dp gap)
+// or the landscape top bar, and right under the lens while they're hidden.
 private val SCRIPT_TOP_UNDER_CONTROLS = 120.dp
-private val SCRIPT_TOP_AT_LENS = 4.dp
 private val SCRIPT_TOP_LANDSCAPE = 68.dp
+private val SCRIPT_TOP_AT_LENS = 4.dp
+private val SCRIPT_TOP_UNDER_BADGE = 44.dp
+// At the sides: clear of the tools column (12 + 48 + 8), the zoom and shutter columns (12 + 64 + 100 + 8) and the upright
+// level meter, and near the edge while they're hidden. At the bottom, clear of the level and network strip.
+private val SCRIPT_SIDE_TOOLS = 68.dp
+private val SCRIPT_SIDE_SHUTTER = 184.dp
+private val SCRIPT_SIDE_METER = 52.dp
+private val SCRIPT_SIDE_FREE = 8.dp
+private val SCRIPT_BOTTOM_ROOM = 56.dp
 private const val SCRIPT_SLIDE_MS = 350
-private val SCRIPT_LANDSCAPE_START = 68.dp
-private val SCRIPT_LANDSCAPE_END = 184.dp
+
+/** The camera screen's rotation: a chosen 16:9 or 9:16 always holds; Auto follows the device. */
+internal fun cameraOrientation(isMeeting: Boolean, isSystemAutoRotate: Boolean, choice: PreviewOrientation): Int = when {
+    isMeeting -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+    choice == PreviewOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    choice == PreviewOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    isSystemAutoRotate -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+}
 
 private tailrec fun Context.findActivity(): ComponentActivity? = when (this) {
     is ComponentActivity -> this

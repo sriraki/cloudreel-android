@@ -72,6 +72,7 @@ import com.cloudreel.mobile.theme.ErrorRed
 import com.cloudreel.mobile.theme.SuccessGreen
 import com.cloudreel.mobile.theme.WarningAmber
 import com.cloudreel.mobile.ui.components.BottomActionBar
+import com.cloudreel.mobile.ui.components.contentWidth
 import com.cloudreel.mobile.ui.components.CameraPermissionState
 import com.cloudreel.mobile.ui.components.CloudReelTopBar
 import com.cloudreel.mobile.ui.components.GradientButton
@@ -132,6 +133,7 @@ fun DeviceSetupScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .contentWidth()
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.Start
             ) {

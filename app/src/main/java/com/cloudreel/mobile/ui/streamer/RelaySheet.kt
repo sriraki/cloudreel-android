@@ -119,7 +119,7 @@ fun RelaySheet(state: StreamerUiState, viewModel: StreamerViewModel, onDismiss: 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("On the other phone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 NumberedStep(1, "Open CloudReel and tap Share mobile data.")
-                NumberedStep(2, "Type your code, or tap Scan QR code and point it at this phone.")
+                NumberedStep(2, "Type your code, or tap Scan QR code and point it at this screen.")
                 NumberedStep(3, "Tap Connect. Its mobile data now helps send your video.")
             }
 

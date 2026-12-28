@@ -113,8 +113,8 @@ enum class TourStep(val title: String, val body: String, val icon: ImageVector) 
     MEETING_INVITE("Invite people", "Send people an invite link. They wait until you let them in.", Icons.Filled.PersonAdd),
     MEETING_CAMERA("Camera", "Turn your video off or on. While it's off, others see your initials.", Icons.Filled.Videocam),
     MEETING_MIC("Mic", "Mute or unmute your microphone.", Icons.Filled.Mic),
-    MEETING_SHARE("Share screen", "Show your phone's screen to everyone in the meeting.", Icons.AutoMirrored.Filled.ScreenShare),
-    MEETING_RECORD("Record", "Saves your own camera and mic on this phone, not the whole meeting.", Icons.Filled.FiberManualRecord),
+    MEETING_SHARE("Share screen", "Show your screen to everyone in the meeting.", Icons.AutoMirrored.Filled.ScreenShare),
+    MEETING_RECORD("Record", "Saves your own camera and mic on this device, not the whole meeting.", Icons.Filled.FiberManualRecord),
     MEETING_LEAVE("Leave", "Leave the meeting. You're asked before you go.", Icons.Filled.CallEnd)
 }
 

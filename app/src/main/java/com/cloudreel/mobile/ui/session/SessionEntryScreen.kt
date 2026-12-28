@@ -76,6 +76,7 @@ import com.cloudreel.mobile.theme.CRViolet
 import com.cloudreel.mobile.theme.ErrorRed
 import com.cloudreel.mobile.theme.forTheme
 import com.cloudreel.mobile.ui.components.BottomActionBar
+import com.cloudreel.mobile.ui.components.contentWidth
 import com.cloudreel.mobile.ui.components.CloudReelTopBar
 import com.cloudreel.mobile.ui.components.GradientButton
 import kotlinx.coroutines.delay
@@ -177,6 +178,7 @@ fun SessionEntryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
+                        .contentWidth()
                         .heightIn(min = maxHeight)
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
