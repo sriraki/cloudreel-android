@@ -1,5 +1,11 @@
 package com.cloudreel.mobile.ui.auth
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
+import com.cloudreel.mobile.ui.components.TwoPane
+import com.cloudreel.mobile.ui.components.sideInsets
+import com.cloudreel.mobile.ui.components.isPhoneSideways
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -58,6 +64,7 @@ import com.cloudreel.mobile.ui.components.CloudReelInputField
 import com.cloudreel.mobile.ui.components.ConfirmDialog
 import com.cloudreel.mobile.ui.components.GradientButton
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(
     viewModel: AuthViewModel,
@@ -98,154 +105,190 @@ fun LoginScreen(
         }
     }
 
+    val intro: @Composable () -> Unit = {
+        // Subtitle
+        Text(
+            text = stringResource(R.string.login_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    val errorBanner: @Composable () -> Unit = {
+        // General Error Banner if authentication fails
+        if (!state.generalError.isNullOrBlank()) {
+            Text(
+                text = state.generalError.orEmpty(),
+                color = ErrorRed,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
+        }
+    }
+    val emailField: @Composable () -> Unit = {
+        // Work Email Field
+        CloudReelInputField(
+            value = state.email,
+            onValueChange = viewModel::onLoginEmailChanged,
+            label = stringResource(R.string.email_label),
+            placeholder = stringResource(R.string.email_placeholder),
+            leadingIcon = Icons.Default.Mail,
+            errorMessage = state.emailError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                imeAction = ImeAction.Next
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { focusManager.moveFocus(FocusDirection.Next) }
+            )
+        )
+    }
+    val passwordField: @Composable () -> Unit = {
+        // Password Field
+        CloudReelInputField(
+            value = state.password,
+            onValueChange = viewModel::onLoginPasswordChanged,
+            label = stringResource(R.string.password_label),
+            placeholder = stringResource(R.string.password_placeholder),
+            leadingIcon = Icons.Default.Lock,
+            isPassword = true,
+            isPasswordVisible = state.isPasswordVisible,
+            onTogglePasswordVisibility = viewModel::toggleLoginPasswordVisibility,
+            errorMessage = state.passwordError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    focusManager.clearFocus()
+                    viewModel.signIn()
+                }
+            )
+        )
+    }
+    val forgotPassword: @Composable () -> Unit = {
+        // Forgot Password Action
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Text(
+                text = stringResource(R.string.forgot_password),
+                color = CRViolet.forTheme(),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clickable { showForgotDialog = true }
+                    .padding(vertical = 4.dp)
+            )
+        }
+    }
+    val createAccount: @Composable () -> Unit = {
+        // Create Account Navigation
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = stringResource(R.string.dont_have_account),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
+            Spacer(modifier = Modifier.padding(horizontal = 4.dp))
+            Text(
+                text = stringResource(R.string.create_account),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = CRMagenta,
+                modifier = Modifier
+                    .clickable { onNavigateToSignUp() }
+                    .padding(4.dp)
+            )
+        }
+    }
+    val buttons: @Composable ColumnScope.() -> Unit = {
+        GradientButton(
+            text = stringResource(R.string.sign_in_button),
+            onClick = {
+                focusManager.clearFocus()
+                viewModel.signIn()
+            },
+            isLoading = state.isLoading,
+            showTrailingArrow = true
+        )
+        SecondaryButton(
+            text = "Sign in with Microsoft",
+            onClick = {
+                focusManager.clearFocus()
+                viewModel.onMicrosoftSignInClicked()
+            },
+            enabled = !state.isLoading
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().sideInsets()
         ) {
             CloudReelTopBar(
                 title = stringResource(R.string.sign_in_button),
                 onBackClick = onNavigateBack
             )
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .contentWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalAlignment = Alignment.Start
-            ) {
-                // Subtitle
-                Text(
-                    text = stringResource(R.string.login_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (isPhoneSideways()) {
+                TwoPane(
+                    start = {
+                        errorBanner()
+                        emailField()
+                        Spacer(modifier = Modifier.height(12.dp))
+                        passwordField()
+                    },
+                    end = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = buttons)
+                        forgotPassword()
+                        createAccount()
+                    }
                 )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // General Error Banner if authentication fails
-                if (!state.generalError.isNullOrBlank()) {
-                    Text(
-                        text = state.generalError.orEmpty(),
-                        color = ErrorRed,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(bottom = 16.dp)
-                    )
-                }
-
-                // Work Email Field
-                CloudReelInputField(
-                    value = state.email,
-                    onValueChange = viewModel::onLoginEmailChanged,
-                    label = stringResource(R.string.email_label),
-                    placeholder = stringResource(R.string.email_placeholder),
-                    leadingIcon = Icons.Default.Mail,
-                    errorMessage = state.emailError,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Password Field
-                CloudReelInputField(
-                    value = state.password,
-                    onValueChange = viewModel::onLoginPasswordChanged,
-                    label = stringResource(R.string.password_label),
-                    placeholder = stringResource(R.string.password_placeholder),
-                    leadingIcon = Icons.Default.Lock,
-                    isPassword = true,
-                    isPasswordVisible = state.isPasswordVisible,
-                    onTogglePasswordVisibility = viewModel::toggleLoginPasswordVisibility,
-                    errorMessage = state.passwordError,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            focusManager.clearFocus()
-                            viewModel.signIn()
-                        }
-                    )
-                )
-
-                // Forgot Password Action
-                Row(
+            } else {
+                Column(
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.End
+                        .verticalScroll(rememberScrollState())
+                        .contentWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.Start
                 ) {
-                    Text(
-                        text = stringResource(R.string.forgot_password),
-                        color = CRViolet.forTheme(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clickable { showForgotDialog = true }
-                            .padding(vertical = 4.dp)
-                    )
+                    intro()
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    errorBanner()
+
+                    emailField()
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    passwordField()
+
+                    forgotPassword()
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    createAccount()
+
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Create Account Navigation
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.dont_have_account),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                    Text(
-                        text = stringResource(R.string.create_account),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = CRMagenta,
-                        modifier = Modifier
-                            .clickable { onNavigateToSignUp() }
-                            .padding(4.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-
-            BottomActionBar {
-                GradientButton(
-                    text = stringResource(R.string.sign_in_button),
-                    onClick = {
-                        focusManager.clearFocus()
-                        viewModel.signIn()
-                    },
-                    isLoading = state.isLoading,
-                    showTrailingArrow = true
-                )
-                SecondaryButton(
-                    text = "Sign in with Microsoft",
-                    onClick = {
-                        focusManager.clearFocus()
-                        viewModel.onMicrosoftSignInClicked()
-                    },
-                    enabled = !state.isLoading
-                )
+                BottomActionBar(buttons)
             }
         }
     }

@@ -1,5 +1,10 @@
 package com.cloudreel.mobile.ui.streamer
 
+import android.content.res.Configuration
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.wrapContentHeight
+import com.cloudreel.mobile.ui.components.contentWidth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -127,12 +132,17 @@ fun StreamerScreen(
     }
 
     // Each visit to Stream live starts from the device's own auto-rotate (even after a landscape session saved
-    // Landscape): on, the screen follows the device; off, it opens in portrait and the Rotate button turns it. A choice
+    // Landscape): on, the screen follows the device; off, it opens the way the screen already is and the Rotate button turns it. A choice
     // of 16:9 or 9:16 in the settings then holds either way.
     // Saveable, so coming back from Settings or Recordings keeps the visit's choice.
     val isSystemAutoRotate = rememberSystemAutoRotate()
+    val isHeldSideways = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     rememberSaveable(isSystemAutoRotate) {
-        val start = if (isSystemAutoRotate) PreviewOrientation.AUTO else PreviewOrientation.PORTRAIT
+        val start = when {
+            isSystemAutoRotate -> PreviewOrientation.AUTO
+            isHeldSideways -> PreviewOrientation.LANDSCAPE
+            else -> PreviewOrientation.PORTRAIT
+        }
         if (!isMeeting) viewModel.update { it.copy(settings = it.settings.copy(previewOrientation = start)) }
         true
     }
@@ -143,8 +153,8 @@ fun StreamerScreen(
     DisposableEffect(previewOrientation, isMeeting, isSystemAutoRotate) {
         val activity = context.findActivity()
         activity?.requestedOrientation = cameraOrientation(isMeeting, isSystemAutoRotate, previewOrientation)
-        // The rest of the app is portrait; going back to "unspecified" left home stuck sideways after a 16:9 broadcast.
-        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        // The rest of the app turns with the device, when its auto-rotate is on.
+        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER }
     }
 
     // The camera fills the screen, as in the phone's camera app: the status bar hides (a swipe down shows it
@@ -711,6 +721,7 @@ private fun CameraContent(
                 isLandscape = isLandscape,
                 isSelfSpeaking = !state.isMicMuted && state.audioLevel > SPEAKING_LEVEL,
                 isScreenSharing = isScreenSharing,
+                areBarsShown = isOverlayVisible,
                 // While the bars are hidden, the first tap anywhere only brings them back. Guests can't manage others,
                 // so for them a tap on anyone just shows or hides the bars.
                 onGuestTap = if (state.isHostSession) {
@@ -977,6 +988,9 @@ private fun PermissionGate(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .wrapContentHeight()
+            .verticalScroll(rememberScrollState())
+            .contentWidth()
             .padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally

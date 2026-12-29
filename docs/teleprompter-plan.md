@@ -144,3 +144,12 @@ These replace the script position and controls rules above.
 - **Follow-through:** words turn light blue as they're read, at the speed in words a minute (a long word takes longer than a short one), and wait when the reader stops talking.
 - **Countdown:** sideways it goes to the free side, so it doesn't cover the script.
 - **Later:** following the reader's own voice. It needs Android 13 or newer and a test of how well Telugu is understood while recording.
+
+## Sideways on phones and tablets (whole app)
+
+- **Turning:** every screen turns with the device when its auto-rotate is on, and stays put when it's off. Meetings always turn. Stream live keeps its Rotate button and 16:9 / 9:16 choice, and with auto-rotate off it opens the way the screen already is.
+- **Phone sideways:** two columns, information or fields on one side and buttons on the other. Home shows all four buttons. Share mobile data has its text and name on the left, the code and QR on the right. Recordings puts folders and filters in one row.
+- **Wide screens:** Settings has two columns. Recordings shows clips in two columns from 780 dp, so also on an upright tablet and a large phone held sideways. The clip preview has the video on the left and its details and buttons on the right.
+- **Turning keeps your place:** typed text and the playing clip carry on.
+- **Meetings:** names sit above the bottom bar while it shows, so "You" no longer runs into "Camera".
+- **Not changed:** the splash. A smaller logo showed the edges of its video. The web simulator still turns only its camera.

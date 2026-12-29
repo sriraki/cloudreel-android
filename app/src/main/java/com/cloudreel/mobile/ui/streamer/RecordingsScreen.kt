@@ -1,5 +1,12 @@
 package com.cloudreel.mobile.ui.streamer
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import com.cloudreel.mobile.ui.components.sideInsets
+import com.cloudreel.mobile.ui.components.isPhoneSideways
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,8 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -86,35 +91,9 @@ fun RecordingsScreen(
         sort = ClipSort.NEWEST
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onNavigateBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-            }
-            Column(Modifier.weight(1f)) {
-                Text("Recordings", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    text = buildString {
-                        append("${formatFileSize(usedBytes)} used")
-                        if (freeBytes != null) append(" · ${formatFileSize(freeBytes)} free")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
+    val folderTabs: @Composable (Modifier) -> Unit = { modifier ->
         // The tab row's own line ends with its last tab, so on a wide screen the line is drawn here, edge to edge.
-        Box(Modifier.fillMaxWidth().background(TabRowDefaults.primaryContainerColor)) {
+        Box(modifier.background(TabRowDefaults.primaryContainerColor)) {
             HorizontalDivider(Modifier.align(Alignment.BottomCenter))
             ScrollableTabRow(selectedTabIndex = selectedFolder.ordinal, containerColor = Color.Transparent, edgePadding = 8.dp, divider = {}) {
                 RecordingFolder.entries.forEach { folder ->
@@ -129,11 +108,11 @@ fun RecordingsScreen(
                 }
             }
         }
-
+    }
+    val filterChips: @Composable (Modifier) -> Unit = { modifier ->
         // Filters: when it was recorded, whether it's uploaded, and the order.
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
+            modifier = modifier
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -163,6 +142,46 @@ fun RecordingsScreen(
             if (filters != ClipFilters()) {
                 TextButton(onClick = { clearFilters(); selectedFiles = emptySet() }) { Text("Clear") }
             }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .sideInsets()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onNavigateBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Recordings", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = buildString {
+                        append("${formatFileSize(usedBytes)} used")
+                        if (freeBytes != null) append(" · ${formatFileSize(freeBytes)} free")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (isPhoneSideways()) {
+            // One row for both on a short screen, so more clips fit under it.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                folderTabs(Modifier.weight(1f))
+                filterChips(Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp / 2).dp))
+            }
+        } else {
+            folderTabs(Modifier.fillMaxWidth())
+            filterChips(Modifier.fillMaxWidth())
         }
 
         if (folderClips.isEmpty()) {
@@ -232,23 +251,27 @@ fun RecordingsScreen(
             return@Column
         }
 
-        LazyColumn(Modifier.fillMaxSize()) {
+        // Two clips side by side once each gets about a phone's width.
+        val columns = if (LocalConfiguration.current.screenWidthDp >= TWO_CLIP_COLUMNS_DP) 2 else 1
+        LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize()) {
             items(clips, key = { it.file.absolutePath }) { item ->
-                ClipRow(
-                    item = item,
-                    details = state.clipDetails[item.file.absolutePath],
-                    progress = state.uploadProgress[item.file.name],
-                    isChecked = item.file in selectedFiles,
-                    now = now,
-                    onCheckedChange = { isChecked ->
-                        selectedFiles = if (isChecked) selectedFiles + item.file else selectedFiles - item.file
-                    },
-                    onOpen = { previewIndex = clips.indexOf(item) },
-                    onUpload = { viewModel.uploadRecordings(listOf(item.file)) },
-                    onShare = { shareClip(context, item.file) },
-                    onDelete = { filesPendingDelete = setOf(item.file) }
-                )
-                HorizontalDivider()
+                Column {
+                    ClipRow(
+                        item = item,
+                        details = state.clipDetails[item.file.absolutePath],
+                        progress = state.uploadProgress[item.file.name],
+                        isChecked = item.file in selectedFiles,
+                        now = now,
+                        onCheckedChange = { isChecked ->
+                            selectedFiles = if (isChecked) selectedFiles + item.file else selectedFiles - item.file
+                        },
+                        onOpen = { previewIndex = clips.indexOf(item) },
+                        onUpload = { viewModel.uploadRecordings(listOf(item.file)) },
+                        onShare = { shareClip(context, item.file) },
+                        onDelete = { filesPendingDelete = setOf(item.file) }
+                    )
+                    HorizontalDivider()
+                }
             }
         }
     }
@@ -285,3 +308,5 @@ fun RecordingsScreen(
         )
     }
 }
+
+private const val TWO_CLIP_COLUMNS_DP = 780

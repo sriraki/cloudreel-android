@@ -1,5 +1,12 @@
 package com.cloudreel.mobile.ui.streamer
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
+import com.cloudreel.mobile.ui.components.sideInsets
+import com.cloudreel.mobile.ui.components.isWideScreen
 import android.net.Uri
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
@@ -46,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -184,14 +190,7 @@ fun ClipPreview(
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(PreviewBackground)
-            .pointerInput(Unit) { detectTapGestures { } } // keeps taps from reaching the list underneath
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
+    val topBar: @Composable () -> Unit = {
         // Top bar: back, and which clip of how many.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
@@ -215,11 +214,12 @@ fun ClipPreview(
                 )
             }
         }
-
+    }
+    val video: @Composable (Modifier) -> Unit = { modifier ->
         // The video, one page per clip.
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = modifier,
             key = { clips[it].file.absolutePath }
         ) { pageIndex ->
             val clip = clips[pageIndex]
@@ -269,7 +269,8 @@ fun ClipPreview(
                 }
             }
         }
-
+    }
+    val seekBar: @Composable () -> Unit = {
         // Seek bar and time.
         val total = durationMs.coerceAtLeast(1L)
         val shownPosition = scrubFraction?.let { (it * total).toLong() } ?: positionMs
@@ -293,7 +294,8 @@ fun ClipPreview(
                 Text(formatClipLength(durationMs), color = PreviewMuted, fontSize = 12.sp)
             }
         }
-
+    }
+    val clipInfo: @Composable () -> Unit = {
         // What the clip is, and what to do with it.
         val details = clipDetails[current.file.absolutePath]
         val progress = uploadProgress[current.file.name]
@@ -340,6 +342,60 @@ fun ClipPreview(
             }
         }
     }
+
+    if (isWideScreen()) {
+        // Sideways: the video at full height with the seek bar over it, and everything else beside it.
+        val sideWidth = (LocalConfiguration.current.screenWidthDp * SIDE_WIDTH_FRACTION).coerceAtMost(MAX_SIDE_WIDTH_DP).dp
+        Row(
+            Modifier
+                .fillMaxSize()
+                .background(PreviewBackground)
+                .pointerInput(Unit) { detectTapGestures { } } // keeps taps from reaching the list underneath
+                .sideInsets()
+        ) {
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                video(Modifier.fillMaxSize())
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = areControlsShown,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    Box(
+                        Modifier
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+                            .navigationBarsPadding()
+                            .padding(top = 16.dp, bottom = 8.dp)
+                    ) { seekBar() }
+                }
+            }
+            Column(
+                Modifier
+                    .width(sideWidth)
+                    .fillMaxHeight()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                topBar()
+                clipInfo()
+            }
+        }
+    } else {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(PreviewBackground)
+                .pointerInput(Unit) { detectTapGestures { } } // keeps taps from reaching the list underneath
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            topBar()
+            video(Modifier.weight(1f).fillMaxWidth())
+            seekBar()
+            clipInfo()
+        }
+    }
 }
 
 @Composable
@@ -365,6 +421,8 @@ private fun PreviewAction(icon: ImageVector, label: String, tint: Color, enabled
     }
 }
 
+private const val SIDE_WIDTH_FRACTION = 0.38f
+private const val MAX_SIDE_WIDTH_DP = 360f
 private const val SKIP_MS = 10_000L
 private const val POSITION_TICK_MS = 250L
 private const val CONTROLS_HIDE_MS = 3_000L

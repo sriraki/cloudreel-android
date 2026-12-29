@@ -1,5 +1,6 @@
 package com.cloudreel.mobile.ui.streamer
 
+import androidx.compose.animation.core.animateDpAsState
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -119,6 +120,7 @@ import kotlin.math.roundToInt
 private val FLOATING_TOP_GAP = 64.dp
 private val FLOATING_BOTTOM_GAP = 112.dp
 private val FLOATING_EDGE_GAP = 12.dp
+private val NAME_LIFT = 92.dp
 
 private val AvatarColors = listOf(Color(0xFF7928CA), Color(0xFF3031CB), Color(0xFF0E7490), Color(0xFFB45309), Color(0xFF15803D), Color(0xFFBE185D))
 
@@ -139,7 +141,7 @@ private fun Modifier.inCell(cell: FrameCell, frame: DpSize) = this
 /**
  * The meeting gallery: "You" first, then everyone else, in tiles that rearrange as people join or leave.
  * [selfPreview] draws the camera; it is always called from this one place so the preview view is never re-parented.
- * [onGuestTap] runs on a tap on someone else's tile.
+ * [onGuestTap] runs on a tap on someone else's tile. While [areBarsShown], names at the bottom move up, clear of the bottom bar.
  */
 @Composable
 fun MeetingGallery(
@@ -147,6 +149,7 @@ fun MeetingGallery(
     isLandscape: Boolean,
     isSelfSpeaking: Boolean,
     isScreenSharing: Boolean,
+    areBarsShown: Boolean,
     onGuestTap: (Guest) -> Unit,
     onBackgroundTap: () -> Unit,
     selfPreview: @Composable (Modifier) -> Unit
@@ -162,6 +165,9 @@ fun MeetingGallery(
             val isSelfCompact = isSelfFloating || selfCell.width < 0.34f || selfCell.height < 0.34f
             val floatingSize = if (isLandscape) DpSize(160.dp, 120.dp) else DpSize(108.dp, 144.dp)
             var floatingOffset by remember(isLandscape) { mutableStateOf(Offset.Zero) }
+            // How far a tile's name moves up: only tiles that reach the bottom of the screen are under the bar.
+            val nameLift by animateDpAsState(if (areBarsShown) NAME_LIFT else 0.dp, label = "nameLift")
+            fun liftFor(cell: FrameCell) = if (cell.y + cell.height > 0.99f) nameLift else 0.dp
             // One container in both layouts, so the camera view is never re-parented.
             Box(
                 modifier = if (isSelfFloating) {
@@ -209,7 +215,11 @@ fun MeetingGallery(
                 // Speaking ring, as in a meeting app: your tile glows green while your mic picks up voice.
                 // Nothing here handles touches, so taps still reach the camera below.
                 Box(Modifier.matchParentSize().then(if (isSelfSpeaking) Modifier.border(3.dp, SuccessGreen) else Modifier)) {
-                    NameTag(name = "You", isMuted = state.isMicMuted, modifier = Modifier.align(Alignment.BottomStart))
+                    NameTag(
+                        name = "You",
+                        isMuted = state.isMicMuted,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(bottom = if (isSelfFloating) 0.dp else liftFor(selfCell))
+                    )
                 }
             }
             state.guests.forEachIndexed { index, guest ->
@@ -217,6 +227,7 @@ fun MeetingGallery(
                 GuestTile(
                     guest = guest,
                     isCompact = cell.width < 0.34f || cell.height < 0.34f,
+                    nameLift = liftFor(cell),
                     modifier = Modifier
                         .inCell(cell, frame)
                         .clickable { onGuestTap(guest) }
@@ -243,7 +254,7 @@ private fun NameTag(name: String, isMuted: Boolean, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun GuestTile(guest: Guest, isCompact: Boolean, modifier: Modifier) {
+private fun GuestTile(guest: Guest, isCompact: Boolean, nameLift: Dp, modifier: Modifier) {
     Box(modifier = modifier.background(Color(0xFF16161D)), contentAlignment = Alignment.Center) {
         if (guest.photo != null) {
             Image(painterResource(guest.photo), contentDescription = guest.name, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
@@ -253,7 +264,7 @@ private fun GuestTile(guest: Guest, isCompact: Boolean, modifier: Modifier) {
         NameTag(
             name = if (isCompact) guest.name.substringBefore(' ') else guest.name,
             isMuted = guest.isMuted,
-            modifier = Modifier.align(Alignment.BottomStart)
+            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = nameLift)
         )
     }
 }

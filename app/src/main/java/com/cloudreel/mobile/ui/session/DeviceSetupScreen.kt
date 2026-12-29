@@ -1,5 +1,10 @@
 package com.cloudreel.mobile.ui.session
 
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.foundation.layout.ColumnScope
+import com.cloudreel.mobile.ui.components.TwoPane
+import com.cloudreel.mobile.ui.components.sideInsets
+import com.cloudreel.mobile.ui.components.isPhoneSideways
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -114,195 +119,226 @@ fun DeviceSetupScreen(
         if (isMicEnabled && cameraPermission.isGranted) monitorMicLevel { micLevel = it }
     }
 
+    // Movable, so turning the device moves the running camera instead of starting it again.
+    val cameraPreview = remember {
+        movableContentOf { cameraPermission: CameraPermissionState ->
+            // ── CAMERA PREVIEW VIEWPORT ──────────────────────────────────
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFF16161D))
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(24.dp))
+            ) {
+                if (!cameraPermission.isGranted) {
+                    CameraAccessPrompt(cameraPermission)
+                } else if (isCameraEnabled) {
+                    LiveCameraPreview(isFrontCamera = selectedCamera == "Front Camera")
+                } else {
+                    // Camera Off Placeholder
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF2C2C38)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VideocamOff,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Camera is turned off",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.7f)
+                        )
+                    }
+                }
+
+                // Bottom-left: "You" Badge Pill
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(16.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.65f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "You",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                // Bottom-right: Mic & Video Toggle Action Buttons
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Mic Button
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isMicEnabled) Color.Black.copy(alpha = 0.55f)
+                                else ErrorRed.copy(alpha = 0.85f)
+                            )
+                            .clickable { isMicEnabled = !isMicEnabled }
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = if (isMicEnabled) "Mute microphone" else "Unmute microphone"
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isMicEnabled) Icons.Default.Mic else Icons.Default.MicOff,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    // Video Camera Button
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isCameraEnabled) Color.Black.copy(alpha = 0.55f)
+                                else ErrorRed.copy(alpha = 0.85f)
+                            )
+                            .clickable { isCameraEnabled = !isCameraEnabled }
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = if (isCameraEnabled) "Turn off camera" else "Turn on camera"
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isCameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+    val deviceRows: @Composable () -> Unit = {
+        ListGroup {
+            ListRow(
+                title = stringResource(R.string.device_setup_mic_label),
+                supporting = stringResource(R.string.device_setup_mic_value),
+                icon = Icons.Default.Mic,
+                trailing = {
+                    if (isMicEnabled) {
+                        MicLevelMeter(micLevel)
+                    } else {
+                        Text("Muted", style = MaterialTheme.typography.labelLarge, color = ErrorRed)
+                    }
+                }
+            )
+            ListDivider()
+            ListRow(
+                title = stringResource(R.string.device_setup_speaker_label),
+                supporting = if (isSpeakerMissing) "$selectedSpeaker · not connected" else selectedSpeaker,
+                icon = Icons.AutoMirrored.Filled.VolumeUp,
+                onClick = { isSpeakerMenuExpanded = true },
+                trailing = {
+                    TextButton(
+                        enabled = !isTestingSpeaker,
+                        onClick = {
+                            isTestingSpeaker = true
+                            coroutineScope.launch {
+                                if (!playTestTone(context, selectedSpeaker)) isSpeakerMissing = true
+                                isTestingSpeaker = false
+                            }
+                        }
+                    ) {
+                        Text(if (isTestingSpeaker) "Playing…" else stringResource(R.string.device_setup_test_button))
+                    }
+                }
+            )
+            ListDivider()
+            ListRow(
+                title = stringResource(R.string.device_setup_camera_label),
+                supporting = selectedCamera,
+                icon = Icons.Default.Videocam,
+                onClick = { isCameraMenuExpanded = true }
+            )
+        }
+    }
+    val startButton: @Composable ColumnScope.() -> Unit = {
+        GradientButton(
+            text = stringResource(if (isHost) R.string.device_setup_start_session else R.string.device_setup_join_session),
+            onClick = onStartSession
+        )
+        // Only guests wait to be let in; the host opens the room.
+        if (!isHost) {
+            Text(
+                text = stringResource(R.string.device_setup_waiting_room_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().sideInsets()
         ) {
             CloudReelTopBar(
                 title = stringResource(R.string.device_setup_title),
                 onBackClick = onNavigateBack
             )
 
-            // Scrollable Content
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .contentWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalAlignment = Alignment.Start
-            ) {
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // ── CAMERA PREVIEW VIEWPORT ──────────────────────────────────
-                Box(
+            if (isPhoneSideways()) {
+                TwoPane(startWeight = 0.8f, start = { cameraPreview(cameraPermission) }, end = { deviceRows() }, footer = startButton)
+            } else {
+                // Scrollable Content
+                Column(
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF16161D))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(24.dp))
+                        .verticalScroll(rememberScrollState())
+                        .contentWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.Start
                 ) {
-                    if (!cameraPermission.isGranted) {
-                        CameraAccessPrompt(cameraPermission)
-                    } else if (isCameraEnabled) {
-                        LiveCameraPreview(isFrontCamera = selectedCamera == "Front Camera")
-                    } else {
-                        // Camera Off Placeholder
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(76.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF2C2C38)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.VideocamOff,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.6f),
-                                    modifier = Modifier.size(36.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "Camera is turned off",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White.copy(alpha = 0.7f)
-                            )
-                        }
-                    }
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    // Bottom-left: "You" Badge Pill
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(16.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black.copy(alpha = 0.65f))
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = "You",
-                            color = Color.White,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    cameraPreview(cameraPermission)
 
-                    // Bottom-right: Mic & Video Toggle Action Buttons
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        // Mic Button
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isMicEnabled) Color.Black.copy(alpha = 0.55f)
-                                    else ErrorRed.copy(alpha = 0.85f)
-                                )
-                                .clickable { isMicEnabled = !isMicEnabled }
-                                .semantics {
-                                    role = Role.Button
-                                    contentDescription = if (isMicEnabled) "Mute microphone" else "Unmute microphone"
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isMicEnabled) Icons.Default.Mic else Icons.Default.MicOff,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                    Spacer(modifier = Modifier.height(20.dp))
 
-                        // Video Camera Button
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isCameraEnabled) Color.Black.copy(alpha = 0.55f)
-                                    else ErrorRed.copy(alpha = 0.85f)
-                                )
-                                .clickable { isCameraEnabled = !isCameraEnabled }
-                                .semantics {
-                                    role = Role.Button
-                                    contentDescription = if (isCameraEnabled) "Turn off camera" else "Turn on camera"
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isCameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    deviceRows()
+
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                ListGroup {
-                    ListRow(
-                        title = stringResource(R.string.device_setup_mic_label),
-                        supporting = stringResource(R.string.device_setup_mic_value),
-                        icon = Icons.Default.Mic,
-                        trailing = {
-                            if (isMicEnabled) {
-                                MicLevelMeter(micLevel)
-                            } else {
-                                Text("Muted", style = MaterialTheme.typography.labelLarge, color = ErrorRed)
-                            }
-                        }
-                    )
-                    ListDivider()
-                    ListRow(
-                        title = stringResource(R.string.device_setup_speaker_label),
-                        supporting = if (isSpeakerMissing) "$selectedSpeaker · not connected" else selectedSpeaker,
-                        icon = Icons.AutoMirrored.Filled.VolumeUp,
-                        onClick = { isSpeakerMenuExpanded = true },
-                        trailing = {
-                            TextButton(
-                                enabled = !isTestingSpeaker,
-                                onClick = {
-                                    isTestingSpeaker = true
-                                    coroutineScope.launch {
-                                        if (!playTestTone(context, selectedSpeaker)) isSpeakerMissing = true
-                                        isTestingSpeaker = false
-                                    }
-                                }
-                            ) {
-                                Text(if (isTestingSpeaker) "Playing…" else stringResource(R.string.device_setup_test_button))
-                            }
-                        }
-                    )
-                    ListDivider()
-                    ListRow(
-                        title = stringResource(R.string.device_setup_camera_label),
-                        supporting = selectedCamera,
-                        icon = Icons.Default.Videocam,
-                        onClick = { isCameraMenuExpanded = true }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
+                BottomActionBar(startButton)
             }
 
             if (isSpeakerMenuExpanded) {
@@ -325,23 +361,6 @@ fun DeviceSetupScreen(
                     onSelect = { selectedCamera = it },
                     onDismiss = { isCameraMenuExpanded = false }
                 )
-            }
-
-            BottomActionBar {
-                GradientButton(
-                    text = stringResource(if (isHost) R.string.device_setup_start_session else R.string.device_setup_join_session),
-                    onClick = onStartSession
-                )
-                // Only guests wait to be let in; the host opens the room.
-                if (!isHost) {
-                    Text(
-                        text = stringResource(R.string.device_setup_waiting_room_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center
-                    )
-                }
             }
         }
     }

@@ -1,5 +1,8 @@
 package com.cloudreel.mobile.ui.session
 
+import com.cloudreel.mobile.ui.components.TwoPane
+import com.cloudreel.mobile.ui.components.sideInsets
+import com.cloudreel.mobile.ui.components.isPhoneSideways
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,34 +34,45 @@ import com.cloudreel.mobile.ui.components.SecondaryButton
 /** After leaving (not ending) a session: it is still running, so offer to go straight back in. */
 @Composable
 fun LeftSessionScreen(onRejoin: () -> Unit, onGoHome: () -> Unit) {
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-        Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+    val message: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(96.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
-            }
-            Spacer(Modifier.height(24.dp))
-            Text("You left the session", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "The session is still active. Rejoin to reconnect and continue.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
+            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
         }
-        BottomActionBar {
-            GradientButton(text = "Rejoin", onClick = onRejoin)
-            SecondaryButton(text = "Go to Home", onClick = onGoHome)
+        Spacer(Modifier.height(24.dp))
+        Text("You left the session", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "The session is still active. Rejoin to reconnect and continue.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+    val buttons: @Composable () -> Unit = {
+        GradientButton(text = "Rejoin", onClick = onRejoin)
+        SecondaryButton(text = "Go to Home", onClick = onGoHome)
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().sideInsets()) {
+        if (isPhoneSideways()) {
+            TwoPane(start = { message() }, end = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { buttons() } })
+        } else {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                message()
+            }
+            BottomActionBar {
+                buttons()
+            }
         }
     }
 }

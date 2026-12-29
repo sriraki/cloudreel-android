@@ -1,5 +1,8 @@
 package com.cloudreel.mobile.ui.session
 
+import com.cloudreel.mobile.ui.components.TwoPane
+import com.cloudreel.mobile.ui.components.sideInsets
+import com.cloudreel.mobile.ui.components.isPhoneSideways
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -51,39 +54,47 @@ fun WaitingLobbyScreen(sessionCode: String, onLeave: () -> Unit, onAdmitted: () 
         label = "lobbyPulseScale"
     )
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        CloudReelTopBar(title = "Waiting room", onBackClick = onLeave)
-        Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+    val message: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .size(if (isPhoneSideways()) 68.dp else 96.dp)
+                .scale(pulse)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(96.dp)
-                    .scale(pulse)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.HourglassTop, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
-            }
-            Spacer(Modifier.height(24.dp))
-            Text("Waiting for the host to let you in", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "You'll join automatically once the host admits you.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            if (sessionCode.isNotBlank()) {
-                Spacer(Modifier.height(16.dp))
-                Text("Session $sessionCode", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Icon(Icons.Default.HourglassTop, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
         }
-        BottomActionBar {
-            SecondaryButton(text = "Leave", onClick = onLeave)
+        Spacer(Modifier.height(24.dp))
+        Text("Waiting for the host to let you in", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "You'll join automatically once the host admits you.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        if (sessionCode.isNotBlank()) {
+            Spacer(Modifier.height(16.dp))
+            Text("Session $sessionCode", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sideInsets()) {
+        CloudReelTopBar(title = "Waiting room", onBackClick = onLeave)
+        if (isPhoneSideways()) {
+            TwoPane(start = { message() }, end = { SecondaryButton(text = "Leave", onClick = onLeave) })
+        } else {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                message()
+            }
+            BottomActionBar {
+                SecondaryButton(text = "Leave", onClick = onLeave)
+            }
         }
     }
 }

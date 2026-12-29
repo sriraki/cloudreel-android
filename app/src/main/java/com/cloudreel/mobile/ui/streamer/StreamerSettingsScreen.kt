@@ -1,5 +1,9 @@
 package com.cloudreel.mobile.ui.streamer
 
+import androidx.compose.runtime.movableContentOf
+import com.cloudreel.mobile.ui.components.contentWidth
+import com.cloudreel.mobile.ui.components.sideInsets
+import com.cloudreel.mobile.ui.components.isWideScreen
 import android.annotation.SuppressLint
 import android.os.Build
 import android.provider.Settings
@@ -88,10 +92,38 @@ fun StreamerSettingsScreen(
     var textFieldName by rememberSaveable { mutableStateOf<String?>(null) }
     var isSignOutOpen by remember { mutableStateOf(false) }
 
+    val isWide = isWideScreen()
+    // Movable, so tags being typed stay when turning the device moves the card to the other layout.
+    val metadataCard = remember {
+        movableContentOf { MetadataCard(state.metadata) { updated -> viewModel.update { it.copy(metadata = updated) } } }
+    }
+    val streamCards: @Composable () -> Unit = {
+        AccountCard(viewModel.signedInUser, state.timeLeftSeconds)
+        StreamCard(state, viewModel::update, updateSettings)
+        CameraCard(settings, updateSettings)
+        metadataCard()
+    }
+    val deviceCards: @Composable () -> Unit = {
+        ConnectionsCard(state, viewModel::update, updateSettings)
+        ReturnAudioCard(settings, updateSettings)
+        RecordingsCard(state, updateSettings) { textFieldName = SettingsTextField.FILE_PREFIX.name }
+        DeviceCard(settings, updateSettings) { textFieldName = SettingsTextField.SERVER_URL.name }
+        LogsCard(settings, updateSettings)
+        OutlinedButton(
+            onClick = { isSignOutOpen = true },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed)
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("Sign out", modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .sideInsets()
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -107,25 +139,18 @@ fun StreamerSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .then(if (isWide) Modifier else Modifier.contentWidth())
                 .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            AccountCard(viewModel.signedInUser, state.timeLeftSeconds)
-            StreamCard(state, viewModel::update, updateSettings)
-            CameraCard(settings, updateSettings)
-            MetadataCard(state.metadata) { updated -> viewModel.update { it.copy(metadata = updated) } }
-            ConnectionsCard(state, viewModel::update, updateSettings)
-            ReturnAudioCard(settings, updateSettings)
-            RecordingsCard(state, updateSettings) { textFieldName = SettingsTextField.FILE_PREFIX.name }
-            DeviceCard(settings, updateSettings) { textFieldName = SettingsTextField.SERVER_URL.name }
-            LogsCard(settings, updateSettings)
-            OutlinedButton(
-                onClick = { isSignOutOpen = true },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Sign out", modifier = Modifier.padding(start = 8.dp))
+            if (isWide) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { streamCards() }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { deviceCards() }
+                }
+            } else {
+                streamCards()
+                deviceCards()
             }
             AboutFooter()
         }

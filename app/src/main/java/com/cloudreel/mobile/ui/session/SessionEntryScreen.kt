@@ -1,5 +1,10 @@
 package com.cloudreel.mobile.ui.session
 
+import androidx.compose.foundation.layout.ColumnScope
+import com.cloudreel.mobile.ui.components.TwoPane
+import androidx.compose.ui.unit.Dp
+import com.cloudreel.mobile.ui.components.sideInsets
+import com.cloudreel.mobile.ui.components.isPhoneSideways
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -42,7 +47,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
@@ -68,7 +72,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cloudreel.mobile.R
 import com.cloudreel.mobile.theme.CRPurple
@@ -154,13 +157,181 @@ fun SessionEntryScreen(
         errorMessage = null
     }
 
+    val codeAndRecent: @Composable ColumnScope.() -> Unit = {
+        // ── Code or link ──
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+                .padding(16.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.session_code_label),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (errorMessage != null) ErrorRed else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            OutlinedTextField(
+                // Typing a code adds the hyphens as you go (kubjgpxttr shows as kub-jgpx-ttr); a link stays as typed.
+                value = input,
+                onValueChange = { edited ->
+                    val (text, cursor) = MeetingCode.reformat(input.text, edited.text, edited.selection.end)
+                    if (errorMessage != null && text != inputCode) errorMessage = null
+                    // Unchanged text keeps the keyboard's composing state, so fast typing loses nothing.
+                    input = if (text == edited.text && cursor == edited.selection.end) {
+                        edited
+                    } else {
+                        TextFieldValue(text, TextRange(cursor.coerceIn(0, text.length)))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    // Code first, then the link it comes in, on one line that scrolls to show the rest.
+                    Text(
+                        text = "${MeetingCode.EXAMPLE} or ${MeetingCode.exampleLink(isHost)}",
+                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000)
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Link,
+                        contentDescription = null,
+                        tint = if (errorMessage != null) ErrorRed else CRPurple.forTheme(),
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (inputCode.isNotEmpty() && !isValidating) {
+                        IconButton(onClick = { setInput("") }) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "Clear input",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                enabled = !isValidating,
+                isError = errorMessage != null,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = CRViolet.forTheme(),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    errorBorderColor = ErrorRed,
+                    focusedContainerColor = MaterialTheme.colorScheme.background,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                ),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Go
+                ),
+                keyboardActions = KeyboardActions(
+                    onGo = { validateAndProceed() }
+                )
+            )
+            Text(
+                text = errorMessage ?: "Codes look like ${MeetingCode.EXAMPLE}. Links work too.",
+                color = if (errorMessage != null) ErrorRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+            )
+            // Invites usually arrive as a copied link, so Paste sits under the empty field.
+            if (inputCode.isEmpty()) {
+                TextButton(
+                    onClick = {
+                        clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let { pasted ->
+                            setInput(if (MeetingCode.isLink(pasted)) pasted else MeetingCode.format(pasted))
+                        }
+                    },
+                    enabled = !isValidating,
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    Icon(Icons.Default.ContentPaste, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Paste link", color = accent, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        // ── Recent: one tap rejoins ──
+        // Older entries in another format (or typos saved before codes were checked) aren't offered.
+        val validRecentCodes = recentCodes.filter(MeetingCode::isValidCode)
+        if (validRecentCodes.isNotEmpty()) {
+            Text(
+                text = "Recent",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, top = 24.dp, bottom = 10.dp)
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                validRecentCodes.forEach { code ->
+                    Row(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.10f))
+                            .clickable(enabled = !isValidating, role = Role.Button) { onValidationSuccess(code) }
+                            .padding(horizontal = 14.dp)
+                            .semantics { contentDescription = "Rejoin $code" },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(code, color = accent, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+    val nextStepNote: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "You'll check your camera and mic next.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+    val continueButton: @Composable () -> Unit = {
+        GradientButton(
+            text = if (isHost) {
+                stringResource(R.string.host_mode_button)
+            } else {
+                stringResource(R.string.participant_mode_button)
+            },
+            onClick = { validateAndProceed() },
+            isLoading = isValidating,
+            enabled = !isValidating,
+            showTrailingArrow = true
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().sideInsets()
         ) {
             CloudReelTopBar(
                 title = if (isHost) {
@@ -171,190 +342,44 @@ fun SessionEntryScreen(
                 onBackClick = onNavigateBack
             )
 
-            // Centred in the space above the button, so a short screen doesn't leave an empty bottom half;
-            // it still scrolls when the keyboard or a long recent list needs the room.
-            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .contentWidth()
-                        .heightIn(min = maxHeight)
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    EntryHero(isHost = isHost, accent = accent)
-
-                    Spacer(modifier = Modifier.height(28.dp))
-
-                    // ── Code or link ──
+            if (isPhoneSideways()) {
+                TwoPane(
+                    start = {
+                        EntryHero(isHost = isHost, accent = accent, glowSize = 92.dp)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        nextStepNote()
+                    },
+                    end = { codeAndRecent() },
+                    footer = { continueButton() }
+                )
+            } else {
+                // Centred in the space above the button, so a short screen doesn't leave an empty bottom half;
+                // it still scrolls when the keyboard or a long recent list needs the room.
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
-                            .padding(16.dp)
+                            .verticalScroll(rememberScrollState())
+                            .contentWidth()
+                            .heightIn(min = maxHeight)
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Text(
-                            text = stringResource(R.string.session_code_label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (errorMessage != null) ErrorRed else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                        OutlinedTextField(
-                            // Typing a code adds the hyphens as you go (kubjgpxttr shows as kub-jgpx-ttr); a link stays as typed.
-                            value = input,
-                            onValueChange = { edited ->
-                                val (text, cursor) = MeetingCode.reformat(input.text, edited.text, edited.selection.end)
-                                if (errorMessage != null && text != inputCode) errorMessage = null
-                                // Unchanged text keeps the keyboard's composing state, so fast typing loses nothing.
-                                input = if (text == edited.text && cursor == edited.selection.end) {
-                                    edited
-                                } else {
-                                    TextFieldValue(text, TextRange(cursor.coerceIn(0, text.length)))
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = {
-                                // Code first, then the link it comes in, on one line that scrolls to show the rest.
-                                Text(
-                                    text = "${MeetingCode.EXAMPLE} or ${MeetingCode.exampleLink(isHost)}",
-                                    maxLines = 1,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000)
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Link,
-                                    contentDescription = null,
-                                    tint = if (errorMessage != null) ErrorRed else CRPurple.forTheme(),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            },
-                            trailingIcon = {
-                                if (inputCode.isNotEmpty() && !isValidating) {
-                                    IconButton(onClick = { setInput("") }) {
-                                        Icon(
-                                            imageVector = Icons.Default.Clear,
-                                            contentDescription = "Clear input",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            enabled = !isValidating,
-                            isError = errorMessage != null,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CRViolet.forTheme(),
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                errorBorderColor = ErrorRed,
-                                focusedContainerColor = MaterialTheme.colorScheme.background,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface
-                            ),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                autoCorrectEnabled = false,
-                                imeAction = ImeAction.Go
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onGo = { validateAndProceed() }
-                            )
-                        )
-                        Text(
-                            text = errorMessage ?: "Codes look like ${MeetingCode.EXAMPLE}. Links work too.",
-                            color = if (errorMessage != null) ErrorRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(start = 4.dp, top = 8.dp)
-                        )
-                        // Invites usually arrive as a copied link, so Paste sits under the empty field.
-                        if (inputCode.isEmpty()) {
-                            TextButton(
-                                onClick = {
-                                    clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let { pasted ->
-                                        setInput(if (MeetingCode.isLink(pasted)) pasted else MeetingCode.format(pasted))
-                                    }
-                                },
-                                enabled = !isValidating,
-                                modifier = Modifier.padding(top = 4.dp)
-                            ) {
-                                Icon(Icons.Default.ContentPaste, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Paste link", color = accent, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
+                        EntryHero(isHost = isHost, accent = accent)
 
-                    // ── Recent: one tap rejoins ──
-                    // Older entries in another format (or typos saved before codes were checked) aren't offered.
-                    val validRecentCodes = recentCodes.filter(MeetingCode::isValidCode)
-                    if (validRecentCodes.isNotEmpty()) {
-                        Text(
-                            text = "Recent",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 4.dp, top = 24.dp, bottom = 10.dp)
-                        )
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            validRecentCodes.forEach { code ->
-                                Row(
-                                    modifier = Modifier
-                                        .height(40.dp)
-                                        .clip(CircleShape)
-                                        .background(accent.copy(alpha = 0.10f))
-                                        .clickable(enabled = !isValidating, role = Role.Button) { onValidationSuccess(code) }
-                                        .padding(horizontal = 14.dp)
-                                        .semantics { contentDescription = "Rejoin $code" },
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.History, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(code, color = accent, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-                    }
+                        Spacer(modifier = Modifier.height(28.dp))
 
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "You'll check your camera and mic next.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        codeAndRecent()
+
+                        Spacer(modifier = Modifier.height(24.dp))
+                        nextStepNote()
                     }
                 }
-            }
 
-            BottomActionBar {
-                GradientButton(
-                    text = if (isHost) {
-                        stringResource(R.string.host_mode_button)
-                    } else {
-                        stringResource(R.string.participant_mode_button)
-                    },
-                    onClick = { validateAndProceed() },
-                    isLoading = isValidating,
-                    enabled = !isValidating,
-                    showTrailingArrow = true
-                )
+                BottomActionBar {
+                    continueButton()
+                }
             }
         }
     }
@@ -362,8 +387,8 @@ fun SessionEntryScreen(
 
 /** Big icon on a soft glow, the title and one line under it, all centred. */
 @Composable
-private fun EntryHero(isHost: Boolean, accent: Color) {
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(132.dp)) {
+private fun EntryHero(isHost: Boolean, accent: Color, glowSize: Dp = 132.dp) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(glowSize)) {
         Box(
             Modifier
                 .fillMaxSize()

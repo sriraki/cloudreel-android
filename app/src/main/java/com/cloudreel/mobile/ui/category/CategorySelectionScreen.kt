@@ -1,7 +1,8 @@
 package com.cloudreel.mobile.ui.category
 
-import android.content.Context
-import android.net.Network
+import androidx.compose.ui.unit.Dp
+import com.cloudreel.mobile.ui.components.sideInsets
+import com.cloudreel.mobile.ui.components.isPhoneSideways
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
@@ -100,6 +101,25 @@ fun CategorySelectionScreen(
     // The logo and sections fade and slide in once when the screen opens.
     val entrance = remember { MutableTransitionState(false).apply { targetState = true } }
 
+    val studio: @Composable () -> Unit = {
+        HomeSection(title = "Studio", caption = "Join or start a meeting", icon = Icons.Default.Groups, badge = CRBrandGradient, tint = CRViolet) {
+            HomeButton("Join meeting", Icons.Default.Groups, background = CRBrandGradient, onClick = onJoinWithCode)
+            OutlinedHomeButton(stringResource(R.string.start_as_host_title), Icons.Default.Podcasts, tint = CRViolet, onClick = onHostDebate)
+        }
+    }
+    val go: @Composable () -> Unit = {
+        HomeSection(
+            title = "CloudReel Go",
+            caption = "Go live from anywhere",
+            icon = Icons.Default.Sensors,
+            badge = LiveGradient,
+            tint = ErrorRed
+        ) {
+            HomeButton("Stream live", Icons.Default.Videocam, background = SolidColor(ErrorRed), onClick = onGoLive)
+            OutlinedHomeButton(stringResource(R.string.relay_title), Icons.Default.CellTower, tint = ErrorRed, onClick = onRelay)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -107,7 +127,7 @@ fun CategorySelectionScreen(
     ) {
     // Soft colour blobs with faint broadcast icons fill the screen behind everything, in light and dark.
     HomeBackdrop(isDark = LocalThemeController.current.isDark)
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().sideInsets()) {
         // Only the theme toggle (and sign out once signed in) at the top right; the logo lives in the body.
         CloudReelHeader(
             showSignOut = uiState.user != null,
@@ -115,52 +135,61 @@ fun CategorySelectionScreen(
             showLogo = false
         )
 
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            Column(
+        if (isPhoneSideways()) {
+            // A phone on its side: the logo on the left, both sections next to each other on the right.
+            Row(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .contentWidth()
-                    .heightIn(min = maxHeight)
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                EnteringSection(entrance, delayMillis = 0) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        StackedLogo()
-                        Spacer(Modifier.height(28.dp))
-                        Text(
-                            text = "What would you like to do?",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
+                Box(Modifier.weight(0.5f), contentAlignment = Alignment.Center) {
+                    EnteringSection(entrance, delayMillis = 0) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            StackedLogo(markWidth = 68.dp)
+                            Spacer(Modifier.height(16.dp))
+                            HomeQuestion()
+                        }
                     }
                 }
-
-                Spacer(Modifier.height(40.dp))
-
-                EnteringSection(entrance, delayMillis = 80) {
-                    HomeSection(title = "Studio", caption = "Join or start a meeting", icon = Icons.Default.Groups, badge = CRBrandGradient, tint = CRViolet) {
-                        HomeButton("Join meeting", Icons.Default.Groups, background = CRBrandGradient, onClick = onJoinWithCode)
-                        OutlinedHomeButton(stringResource(R.string.start_as_host_title), Icons.Default.Podcasts, tint = CRViolet, onClick = onHostDebate)
+                Box(Modifier.weight(1f)) { EnteringSection(entrance, delayMillis = 80, content = studio) }
+                Box(Modifier.weight(1f)) { EnteringSection(entrance, delayMillis = 160, content = go) }
+            }
+        } else {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .contentWidth()
+                        .heightIn(min = maxHeight)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    EnteringSection(entrance, delayMillis = 0) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            StackedLogo()
+                            Spacer(Modifier.height(28.dp))
+                            HomeQuestion()
+                        }
                     }
-                }
 
-                Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(40.dp))
 
-                EnteringSection(entrance, delayMillis = 160) {
-                    HomeSection(
-                        title = "CloudReel Go",
-                        caption = "Go live from anywhere",
-                        icon = Icons.Default.Sensors,
-                        badge = LiveGradient,
-                        tint = ErrorRed
-                    ) {
-                        HomeButton("Stream live", Icons.Default.Videocam, background = SolidColor(ErrorRed), onClick = onGoLive)
-                        OutlinedHomeButton(stringResource(R.string.relay_title), Icons.Default.CellTower, tint = ErrorRed, onClick = onRelay)
+                    EnteringSection(entrance, delayMillis = 80) {
+                        studio()
+                    }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    EnteringSection(entrance, delayMillis = 160) {
+                        go()
                     }
                 }
             }
@@ -182,20 +211,30 @@ fun CategorySelectionScreen(
 
 /** The CloudReel mark over the wordmark, as in CR_stacked.svg: the mark keeps its gradient, the word follows the theme. */
 @Composable
-private fun StackedLogo() {
+private fun StackedLogo(markWidth: Dp = 92.dp) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "CloudReel" }
     ) {
-        Image(painterResource(R.drawable.cloudreel_mark), contentDescription = null, modifier = Modifier.width(92.dp))
+        Image(painterResource(R.drawable.cloudreel_mark), contentDescription = null, modifier = Modifier.width(markWidth))
         Spacer(Modifier.height(14.dp))
         Image(
             painterResource(R.drawable.cloudreel_wordmark),
             contentDescription = null,
             colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
-            modifier = Modifier.width(150.dp)
+            modifier = Modifier.width(markWidth * 1.63f)
         )
     }
+}
+
+@Composable
+private fun HomeQuestion() {
+    Text(
+        text = "What would you like to do?",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center
+    )
 }
 
 @Composable
@@ -269,7 +308,7 @@ private fun PillButton(text: String, icon: ImageVector, contentColor: Color, onC
             .clip(CircleShape)
             .then(modifier)
             .clickable(interactionSource = interactionSource, indication = ripple(color = contentColor), role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {

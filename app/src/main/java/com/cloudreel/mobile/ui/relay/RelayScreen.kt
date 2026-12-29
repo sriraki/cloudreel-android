@@ -1,5 +1,8 @@
 package com.cloudreel.mobile.ui.relay
 
+import com.cloudreel.mobile.ui.components.TwoPane
+import com.cloudreel.mobile.ui.components.sideInsets
+import com.cloudreel.mobile.ui.components.isPhoneSideways
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -78,6 +81,7 @@ fun RelayScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .sideInsets()
     ) {
         CloudReelTopBar(
             title = stringResource(R.string.relay_title),
@@ -120,14 +124,7 @@ private fun ColumnScope.EnterReporterCode(
         mutableStateOf(Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
     }
 
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .contentWidth()
-            .padding(horizontal = 16.dp)
-    ) {
+    val explanation: @Composable () -> Unit = {
         Text(
             "This device will send part of a reporter's live video over your mobile data, so their stream doesn't drop. Your camera isn't used.",
             style = MaterialTheme.typography.bodyLarge
@@ -138,7 +135,8 @@ private fun ColumnScope.EnterReporterCode(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(20.dp))
+    }
+    val codeField: @Composable () -> Unit = {
         CloudReelInputField(
             value = reporterCode,
             onValueChange = onCodeChange,
@@ -159,16 +157,15 @@ private fun ColumnScope.EnterReporterCode(
                     .addOnFailureListener { Toast.makeText(context, "Couldn't open the scanner. Type the code instead.", Toast.LENGTH_SHORT).show() }
             }
         )
-        Spacer(Modifier.height(20.dp))
+    }
+    val nameField: @Composable () -> Unit = {
         CloudReelInputField(
             value = phoneName,
             onValueChange = { phoneName = it },
             label = "Name the reporter will see"
         )
-        Spacer(Modifier.height(16.dp))
     }
-    BottomActionBar {
-        GradientButton(text = "Continue", onClick = onContinue, enabled = isCompleteRelayCode(reporterCode))
+    val mobileDataNote: @Composable () -> Unit = {
         Text(
             "Uses your mobile data. You can stop any time.",
             style = MaterialTheme.typography.bodySmall,
@@ -176,6 +173,45 @@ private fun ColumnScope.EnterReporterCode(
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center
         )
+    }
+    val continueButton: @Composable ColumnScope.() -> Unit = {
+        GradientButton(text = "Continue", onClick = onContinue, enabled = isCompleteRelayCode(reporterCode))
+    }
+
+    if (isPhoneSideways()) {
+        TwoPane(
+            start = {
+                Column { explanation() }
+                Spacer(Modifier.height(16.dp))
+                nameField()
+            },
+            end = {
+                codeField()
+                Spacer(Modifier.height(8.dp))
+                mobileDataNote()
+            },
+            footer = continueButton
+        )
+        return
+    }
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .contentWidth()
+            .padding(horizontal = 16.dp)
+    ) {
+        explanation()
+        Spacer(Modifier.height(20.dp))
+        codeField()
+        Spacer(Modifier.height(20.dp))
+        nameField()
+        Spacer(Modifier.height(16.dp))
+    }
+    BottomActionBar {
+        continueButton()
+        mobileDataNote()
     }
 }
 
@@ -192,15 +228,7 @@ private fun ColumnScope.ConnectedToReporter(reporterCode: String, onDisconnect: 
         }
     }
 
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .contentWidth()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    val reporter: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -214,6 +242,8 @@ private fun ColumnScope.ConnectedToReporter(reporterCode: String, onDisconnect: 
             // shortcut: no bonding link yet, so this always waits; show the reporter's live state once the server reports it.
             Text("Waiting for the reporter to go live", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    val connection: @Composable () -> Unit = {
         StatusLine("Visible to the reporter on Wi-Fi", isOk = isOnWifi)
         StatusLine("Mobile data", isOk = hasMobileData)
         StatusLine("Reporter connected", isOk = false)
@@ -227,13 +257,35 @@ private fun ColumnScope.ConnectedToReporter(reporterCode: String, onDisconnect: 
             )
         }
     }
-    BottomActionBar {
+    val disconnectButton: @Composable ColumnScope.() -> Unit = {
         Button(
             onClick = onDisconnect,
             colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = Color.White),
             modifier = Modifier.fillMaxWidth().height(54.dp)
         ) { Text("Disconnect", fontWeight = FontWeight.Bold) }
     }
+
+    if (isPhoneSideways()) {
+        TwoPane(
+            start = { reporter() },
+            end = { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { connection() } },
+            footer = disconnectButton
+        )
+        return
+    }
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .contentWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        reporter()
+        connection()
+    }
+    BottomActionBar(disconnectButton)
 }
 
 @Composable
